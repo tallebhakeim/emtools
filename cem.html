@@ -36,6 +36,9 @@ canvas{max-width:100%;background:#0b0f14;border-radius:8px;display:block}
 .metric .v{font-size:17px;font-weight:680;margin-top:2px}.metric .v small{font-size:11px;color:var(--mut)}
 .metric.good{border-color:var(--acc)}.metric.bad{border-color:var(--bad)}
 .note{font-size:13px;color:var(--mut);margin-top:12px}
+.expbar{display:flex;justify-content:flex-end;gap:6px;margin-top:5px}
+.expbar button{background:var(--panel2);color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:11.5px}
+.expbar button:hover{color:var(--ink);border-color:var(--acc)}
 .lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;margin-top:6px}.lg span{display:inline-flex;align-items:center;gap:5px}.lg i{width:14px;height:3px;border-radius:2px;display:inline-block}
 </style>
 </head>
@@ -206,6 +209,14 @@ function fmtHz(f){return f>=1e9?(f/1e9).toFixed(2)+' GHz':f>=1e6?(f/1e6).toFixed
 
 // ── traceur générique dB vs log-fréquence ──
 function plotLF(cv,cfg){
+  if(cv instanceof HTMLCanvasElement){ // mémorise le tracé pour l'export (PNG + CSV)
+    cv._draw=k=>plotLF(k,cfg);
+    const yl=cfg.ylab||'dB', S=[];
+    (cfg.curves||[]).forEach(cu=>{if(cu.lab)S.push({nm:cu.lab,lab:cu.lab+' ['+yl+']',col:cu.col,x:cu.x,y:cu.y});});
+    (cfg.stems||[]).forEach(s=>{if(s.lab)S.push({nm:s.lab,lab:s.lab+' ['+yl+']',col:s.col,x:s.x,y:s.y});});
+    (cfg.masks||[]).forEach(m=>{if(m.lab)S.push({nm:m.lab,lab:m.lab+' ['+yl+']',col:m.col,x:m.pts.map(p=>p[0]),y:m.pts.map(p=>p[1])});});
+    cv._exp={xh:'f (Hz)',series:S};
+  }
   const c=cv.getContext('2d'),W=cv.width,H=cv.height;c.clearRect(0,0,W,H);
   const mL=46,mR=12,mT=12,mB=30,pw=W-mL-mR,ph=H-mT-mB;
   const lx1=Math.log10(cfg.xmin),lx2=Math.log10(cfg.xmax),y0=cfg.ymin,y1=cfg.ymax;
@@ -259,7 +270,7 @@ function xt(){
   // fréquence d'annulation FEXT : b*Cm*VG = cc*Lm*IG (indépendant de f)
   const ratio=(b*Cm*VG)/(cc*Lm*IG);
   plotLF($('cv-xt'),{xmin:1e3,xmax:1e9,ymin:-160,ymax:0,ystep:20,xlab:'fréquence (Hz)',ylab:'couplage (dB)',
-    curves:[{x:F,y:NE,col:'#e0884b',w:2.2},{x:F,y:FE,col:'#4db6a4',w:2.2},{x:F,y:FEc,col:'#6fb6d6',dash:[4,3],w:1},{x:F,y:FEl,col:'#b48ad8',dash:[4,3],w:1}],
+    curves:[{x:F,y:NE,col:'#e0884b',w:2.2,lab:'NEXT'},{x:F,y:FE,col:'#4db6a4',w:2.2,lab:'FEXT'},{x:F,y:FEc,col:'#6fb6d6',dash:[4,3],w:1,lab:T('xt.fcap')},{x:F,y:FEl,col:'#b48ad8',dash:[4,3],w:1,lab:T('xt.find')}],
     vmark:[{f:fvalid,col:'#e05a5a',t:'ℓ=λ/10'}]});
   $('xt-lg').innerHTML=lgItem('#e0884b','NEXT (V_NE)')+lgItem('#4db6a4','FEXT (V_FE)')+lgItem('#6fb6d6','FEXT capacitif')+lgItem('#b48ad8','FEXT inductif');
   $('xt-metrics').innerHTML=
@@ -272,7 +283,7 @@ function cm(){
   const I1=+v('cm-i1'), I2=+v('cm-i2'); $('cm-i1-b').textContent=I1+' mA'; $('cm-i2-b').textContent=I2+' mA';
   const Icm=(I1+I2)/2, Idm=(I1-I2)/2;
   // schéma décomposition (barres)
-  const cv=$('cv-cm'),c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);const W=cv.width,H=cv.height;
+  const drawBars=cv=>{const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);const W=cv.width,H=cv.height;
   const bars=[['I₁',I1,'#6fb6d6'],['I₂',I2,'#6fb6d6'],['I_CM',Icm,'#e0884b'],['I_DM',Idm,'#4db6a4']];
   const x0=70,bw=64,gap=22,mid=H/2,sc=4;
   c.strokeStyle='#3a4754';c.beginPath();c.moveTo(50,mid);c.lineTo(W-10,mid);c.stroke();
@@ -280,7 +291,9 @@ function cm(){
     c.fillStyle='#e6edf3';c.font='600 11px sans-serif';c.textAlign='center';c.fillText(b[0],X+bw/2,b[1]>=0?mid+14:mid-4);
     c.fillStyle='#8b97a3';c.font='10px sans-serif';c.fillText(b[1].toFixed(1),X+bw/2,b[1]>=0?mid-Math.abs(hh)-4:mid+Math.abs(hh)+13);});
   c.fillStyle='#8b97a3';c.font='10px sans-serif';c.textAlign='left';c.fillText(T('cm.mes'),52,14);c.fillText(T('cm.dec'),x0+2*(bw+gap)-6,14);
-  c.strokeStyle='#2d3742';c.setLineDash([4,3]);c.beginPath();c.moveTo(x0+2*(bw+gap)-11,8);c.lineTo(x0+2*(bw+gap)-11,H-6);c.stroke();c.setLineDash([]);
+  c.strokeStyle='#2d3742';c.setLineDash([4,3]);c.beginPath();c.moveTo(x0+2*(bw+gap)-11,8);c.lineTo(x0+2*(bw+gap)-11,H-6);c.stroke();c.setLineDash([]);};
+  const cvb=$('cv-cm');drawBars(cvb);cvb._draw=drawBars;
+  cvb._exp={table:[[T('cm.qty'),'I (mA)'],['I1',I1],['I2',I2],['I_CM',Icm],['I_DM',Idm]],series:[]};
   // filtres : perte d'insertion CM (self+Y) et DM (X)
   const Lcm=+v('cm-lcm')*1e-3, Cy=+v('cm-cy')*1e-9, Cx=+v('cm-cx')*1e-9;
   const Rcm=25, Rdm=100;                       // impédances de mode typiques
@@ -294,7 +307,7 @@ function cm(){
     ILdm.push(ilSeriesShunt(f,0,Cx,Rdm));}      // DM : Cx shunt (pas de self)
   const fcm=1/(2*Math.PI*Math.sqrt(Lcm*2*Cy)), fdm=1/(2*Math.PI*Cx*(Rdm/2));
   plotLF($('cv-cmf'),{xmin:1e3,xmax:1e8,ymin:0,ymax:100,ystep:20,xlab:'fréquence (Hz)',ylab:'perte d\'insertion (dB)',
-    curves:[{x:F,y:ILcm,col:'#e0884b',w:2.2},{x:F,y:ILdm,col:'#4db6a4',w:2.2}],
+    curves:[{x:F,y:ILcm,col:'#e0884b',w:2.2,lab:'CM'},{x:F,y:ILdm,col:'#4db6a4',w:2.2,lab:'DM'}],
     vmark:[{f:fcm,col:'#e0884b'},{f:fdm,col:'#4db6a4'}]});
   $('cm-lg').innerHTML=lgItem('#e0884b','CM (self L_CM + Y)')+lgItem('#4db6a4','DM (condensateur X)');
   $('cm-metrics').innerHTML=
@@ -331,9 +344,9 @@ function ci(){
   const mask=[];for(let lf=Math.log10(0.15e6);lf<=Math.log10(30e6);lf+=0.02){const f=Math.pow(10,lf);mask.push([f,cisprMask(cls,f)]);}
   const f1=1/(Math.PI*tw), f2=1/(Math.PI*tr);
   plotLF($('cv-cisp'),{xmin:0.15e6,xmax:30e6,ymin:0,ymax:120,ystep:20,xlab:'fréquence (Hz)',ylab:'niveau (dBµV)',
-    stems:[{x:xs,y:ys,col:'#6fb6d6',over}],
-    curves:[{x:envf,y:env,col:'#e0884b',dash:[5,3],w:1.6}],
-    masks:[{pts:mask,col:'#e05a5a',dash:[7,4]}],
+    stems:[{x:xs,y:ys,col:'#6fb6d6',over,lab:T('ci.harm')}],
+    curves:[{x:envf,y:env,col:'#e0884b',dash:[5,3],w:1.6,lab:T('ci.env')}],
+    masks:[{pts:mask,col:'#e05a5a',dash:[7,4],lab:'CISPR '+cls}],
     vmark:[{f:f2,col:'#b48ad8',t:'f₂'}]});
   $('ci-lg').innerHTML=lgItem('#6fb6d6',T('ci.harm'))+lgItem('#e0884b',T('ci.env'))+lgItem('#e05a5a','CISPR '+cls);
   $('ci-metrics').innerHTML=
@@ -363,7 +376,7 @@ function shld(){
   const at=f=>{const i=F.findIndex(x=>x>=f);return i<0?SE[SE.length-1]:SE[i];};
   const delta1M=1/Math.sqrt(Math.PI*1e6*MU0*mr*sig);
   plotLF($('cv-shld'),{xmin:1e2,xmax:1e10,ymin:0,ymax:300,ystep:50,xlab:'fréquence (Hz)',ylab:'atténuation (dB)',
-    curves:[{x:F,y:SE,col:'#4db6a4',w:2.4},{x:F,y:R,col:'#6fb6d6',dash:[4,3],w:1.4},{x:F,y:Aa,col:'#e0884b',dash:[4,3],w:1.4}]});
+    curves:[{x:F,y:SE,col:'#4db6a4',w:2.4,lab:'SE'},{x:F,y:R,col:'#6fb6d6',dash:[4,3],w:1.4,lab:T('sh.refl')},{x:F,y:Aa,col:'#e0884b',dash:[4,3],w:1.4,lab:T('sh.abs')}]});
   $('sh-lg').innerHTML=lgItem('#4db6a4','SE total')+lgItem('#6fb6d6',T('sh.refl'))+lgItem('#e0884b',T('sh.abs'));
   $('sh-metrics').innerHTML=
     met('SE @1MHz',at(1e6).toFixed(0),'dB')+met('SE @100MHz',at(1e8).toFixed(0),'dB')+
@@ -380,29 +393,68 @@ function esdWave(t_s,Vkv){ // IEC 61000-4-2, t en s ; deux fonctions de Heidler 
 function esd(){
   const Vkv=+v('es-v');
   // forme d'onde
-  const N=600,tmax=100e-9,T=[],I=[];let ipk=0,tpk=0;
-  for(let i=0;i<=N;i++){const tt=tmax*i/N,ii=esdWave(tt,Vkv);T.push(tt);I.push(ii);if(ii>ipk){ipk=ii;tpk=tt;}}
+  const N=600,tmax=100e-9,Tt=[],I=[];let ipk=0,tpk=0;
+  for(let i=0;i<=N;i++){const tt=tmax*i/N,ii=esdWave(tt,Vkv);Tt.push(tt);I.push(ii);if(ii>ipk){ipk=ii;tpk=tt;}}
   const i30=esdWave(30e-9,Vkv), i60=esdWave(60e-9,Vkv);
   // tracé temporel
-  const cv=$('cv-esd'),c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);const W=cv.width,H=cv.height,mL=44,mB=26,mT=10,pw=W-mL-12,ph=H-mT-mB;
+  const drawEsd=cv=>{const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);const W=cv.width,H=cv.height,mL=44,mB=26,mT=10,pw=W-mL-12,ph=H-mT-mB;
   const X=tt=>mL+tt/tmax*pw, Y=ii=>mT+ph-ii/(ipk*1.1)*ph;
   c.font='10px sans-serif';c.textAlign='right';for(let g=0;g<=4;g++){const val=ipk*1.1*g/4,Yy=Y(val);c.strokeStyle='#161e26';c.beginPath();c.moveTo(mL,Yy);c.lineTo(mL+pw,Yy);c.stroke();c.fillStyle='#8b97a3';c.fillText(val.toFixed(0),mL-4,Yy+3);}
   c.textAlign='center';for(let g=0;g<=5;g++){const tt=tmax*g/5,Xx=X(tt);c.strokeStyle='#161e26';c.beginPath();c.moveTo(Xx,mT);c.lineTo(Xx,mT+ph);c.stroke();c.fillStyle='#8b97a3';c.fillText((tt*1e9).toFixed(0)+'ns',Xx,mT+ph+13);}
   c.strokeStyle='#3a4754';c.strokeRect(mL,mT,pw,ph);
-  c.strokeStyle='#4db6a4';c.lineWidth=2.2;c.beginPath();T.forEach((tt,i)=>{const Xx=X(tt),Yy=Y(I[i]);i?c.lineTo(Xx,Yy):c.moveTo(Xx,Yy);});c.stroke();
+  c.strokeStyle='#4db6a4';c.lineWidth=2.2;c.beginPath();Tt.forEach((tt,i)=>{const Xx=X(tt),Yy=Y(I[i]);i?c.lineTo(Xx,Yy):c.moveTo(Xx,Yy);});c.stroke();
   // points de contrôle
   [[30e-9,i30,'#e0884b'],[60e-9,i60,'#b48ad8']].forEach(p=>{c.fillStyle=p[2];c.beginPath();c.arc(X(p[0]),Y(p[1]),4,0,7);c.fill();c.fillStyle=p[2];c.font='10px sans-serif';c.textAlign='left';c.fillText(p[1].toFixed(1)+' A',X(p[0])+6,Y(p[1])-4);});
-  c.fillStyle='#4db6a4';c.beginPath();c.arc(X(tpk),Y(ipk),3.5,0,7);c.fill();
+  c.fillStyle='#4db6a4';c.beginPath();c.arc(X(tpk),Y(ipk),3.5,0,7);c.fill();};
+  const cve=$('cv-esd');drawEsd(cve);cve._draw=drawEsd;
+  cve._exp={xh:'t (ns)',series:[{nm:'i(t)',lab:'i(t) [A]',col:'#4db6a4',x:Tt.map(tt=>tt*1e9),y:I}]};
   // spectre (|FFT| approx par échantillonnage analytique de la magnitude via DTFT directe sur quelques f)
   const Fs=[],S=[];const dt=tmax/N;
-  for(let lf=6;lf<=9.3;lf+=0.05){const f=Math.pow(10,lf);let re=0,im=0;for(let i=0;i<=N;i++){const ph2=-2*Math.PI*f*T[i];re+=I[i]*Math.cos(ph2)*dt;im+=I[i]*Math.sin(ph2)*dt;}Fs.push(f);S.push(20*Math.log10(Math.hypot(re,im)+1e-15));}
+  for(let lf=6;lf<=9.3;lf+=0.05){const f=Math.pow(10,lf);let re=0,im=0;for(let i=0;i<=N;i++){const ph2=-2*Math.PI*f*Tt[i];re+=I[i]*Math.cos(ph2)*dt;im+=I[i]*Math.sin(ph2)*dt;}Fs.push(f);S.push(20*Math.log10(Math.hypot(re,im)+1e-15));}
   const smax=Math.max(...S);
   plotLF($('cv-esds'),{xmin:1e6,xmax:2e9,ymin:smax-60,ymax:smax+5,ystep:20,xlab:'fréquence (Hz)',ylab:'|I(f)| (dB)',
-    curves:[{x:Fs,y:S,col:'#6fb6d6',w:2}]});
+    curves:[{x:Fs,y:S,col:'#6fb6d6',w:2,lab:'ESD'}]});
   $('es-metrics').innerHTML=
     met(T('es.ipk'),ipk.toFixed(1),'A',true)+met(T('es.i30'),i30.toFixed(1),'A')+met(T('es.i60'),i60.toFixed(1),'A')+
     met(T('es.tr'),(tpk*1e9).toFixed(2),'ns');
 }
+
+// ═══ export des courbes (PNG + CSV) ═══
+const EXP_NAME={'cv-xt':'cem_diaphonie','cv-cm':'cem_courants_CM_DM','cv-cmf':'cem_filtres_perte_insertion','cv-cisp':'cem_spectre_CISPR','cv-shld':'cem_blindage_SE','cv-esd':'cem_ESD_courant','cv-esds':'cem_ESD_spectre'};
+function expSave(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500);}
+function expPNG(id){
+  const cv=$(id); if(!cv._draw)return;
+  const k=3,W=cv.width,H=cv.height,S=(cv._exp&&cv._exp.series)||[];
+  const mc=document.createElement('canvas').getContext('2d');mc.font='11px sans-serif';
+  const pos=[];let x=14,row=0;S.forEach(s=>{const w=19+mc.measureText(s.nm||s.lab).width+16;if(x+w>W-6&&x>14){x=14;row++;}pos.push([x,row]);x+=w;});
+  const lgH=S.length?18*(row+1)+8:0;
+  const A=document.createElement('canvas');A.width=W*k;A.height=H*k;const ca=A.getContext('2d');ca.scale(k,k);
+  cv._draw({width:W,height:H,getContext:()=>ca});
+  const B=document.createElement('canvas');B.width=W*k;B.height=(H+lgH)*k;const cb=B.getContext('2d');
+  cb.fillStyle='#0b0f14';cb.fillRect(0,0,B.width,B.height);cb.drawImage(A,0,0);
+  cb.scale(k,k);cb.font='11px sans-serif';cb.textAlign='left';cb.textBaseline='middle';
+  S.forEach((s,i)=>{const x=pos[i][0],y=H+12+18*pos[i][1];cb.fillStyle=s.col;cb.fillRect(x,y-1.5,14,3);cb.fillStyle='#e6edf3';cb.fillText(s.nm||s.lab,x+19,y);});
+  B.toBlob(b=>expSave(b,EXP_NAME[id]+'.png'),'image/png');
+}
+function expCSV(id){
+  const cv=$(id),e=cv._exp; if(!e)return;
+  const fr=LANG==='fr',sep=fr?';':',';
+  const num=x=>(typeof x==='number')?(isFinite(x)?String(+x.toPrecision(7)).replace('.',fr?',':'.'):''):String(x);
+  const pane=['xt','cmdm','cisp','shld','esd'].find(p=>$('pane-'+p).contains(cv));
+  const par=[...$('pane-'+pane).querySelectorAll('input,select')].map(el=>el.id+'='+el.value).join(' ; ');
+  const L=['# EMtools CEM · '+T('t.'+pane)+' · '+new Date().toISOString().slice(0,19).replace('T',' '),'# '+T('exp.par')+' : '+par];
+  if(e.table){e.table.forEach(r=>L.push(r.map(num).join(sep)));}
+  else{ // séries regroupées par axe x commun
+    const G=[];e.series.forEach(s=>{let g=G.find(g=>g.x===s.x);if(!g){g={x:s.x,ys:[]};G.push(g);}g.ys.push(s);});
+    L.push(G.map(g=>[e.xh,...g.ys.map(s=>s.lab)].join(sep)).join(sep));
+    const n=Math.max(...G.map(g=>g.x.length));
+    for(let i=0;i<n;i++)L.push(G.map(g=>i<g.x.length?[num(g.x[i]),...g.ys.map(s=>num(s.y[i]))].join(sep):new Array(g.ys.length+1).fill('').join(sep)).join(sep));
+  }
+  expSave(new Blob(['﻿'+L.join('\r\n')],{type:'text/csv;charset=utf-8'}),EXP_NAME[id]+'.csv');
+}
+Object.keys(EXP_NAME).forEach(id=>{const cv=$(id),d=document.createElement('div');d.className='expbar';
+  d.innerHTML=`<button onclick="expPNG('${id}')" data-i18n="exp.png">Image PNG</button><button onclick="expCSV('${id}')" data-i18n="exp.csv">Données CSV</button>`;
+  cv.insertAdjacentElement('afterend',d);});
 
 // ═══ onglets ═══
 function v(id){return document.getElementById(id).value;}
@@ -450,6 +502,8 @@ const I18N={
  'es.v':{fr:"Niveau de tension d'essai",en:"Test voltage level"},
  'es.note':{fr:"Le premier pic dépend de la rapidité du front (sub-ns) : c'est lui qui injecte le contenu très haute fréquence responsable des dysfonctionnements logiques. La traîne porte l'essentiel de la charge/énergie.",en:"The first peak depends on the (sub-ns) edge: it injects the very-high-frequency content that upsets logic. The tail carries most of the charge/energy."},
  'es.cap1':{fr:"Courant de décharge i(t) — premier pic (0–10 ns) + traîne, avec points de contrôle IEC à 30 et 60 ns",en:"Discharge current i(t) — first peak (0–10 ns) + tail, with IEC checkpoints at 30 and 60 ns"},'es.cap2':{fr:"Densité spectrale du courant (large bande, jusqu'au GHz)",en:"Current spectral density (broadband, up to GHz)"},
+ 'exp.png':{fr:"Image PNG",en:"PNG image"},'exp.csv':{fr:"Données CSV",en:"CSV data"},'exp.par':{fr:"paramètres",en:"parameters"},
+ 'xt.fcap':{fr:"FEXT capacitif",en:"FEXT capacitive"},'xt.find':{fr:"FEXT inductif",en:"FEXT inductive"},'cm.qty':{fr:"grandeur",en:"quantity"},
  'es.ipk':{fr:"I pic",en:"Peak I"},'es.i30':{fr:"I @30 ns",en:"I @30 ns"},'es.i60':{fr:"I @60 ns",en:"I @60 ns"},'es.tr':{fr:"Instant du pic",en:"Peak time"}
 };
 let LANG='fr';
