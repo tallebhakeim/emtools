@@ -8,3 +8,9 @@ src-tauri/gen/
 
 # Fantômes voxel (trop lourds pour git : 43 Mo à 650 Mo) — chargés à la main dans voxel.html
 dosimetrie_cas_test/models_voxel/
+
+# Fichiers locaux hors site (lourds ou sans rapport)
+video/
+executable logiciel/
+test_CST_SAR_bio/
+Claude outputs/
