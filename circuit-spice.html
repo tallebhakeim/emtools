@@ -143,6 +143,7 @@ details.help code{background:var(--bg);padding:1px 4px;border-radius:4px;font-si
             <option value="transfo" data-i18n="pre.transfo">Transformateur (couplage K)</option>
             <option value="wpt" data-i18n="pre.wpt">Recharge sans fil — scission de fréquence</option>
             <option value="rect" data-i18n="pre.rect">Redresseur à diode (+ lissage)</option>
+            <option value="rectenna" data-i18n="pre.rectenna">Rectenna 868 MHz (doubleur Schottky adapté)</option>
             <option value="clip" data-i18n="pre.clip">Écrêteur à diode</option>
             <option value="oamp" data-i18n="pre.oamp">Ampli non-inverseur (AOP)</option>
             <option value="aflt" data-i18n="pre.aflt">Filtre actif passe-bas (AOP)</option>
@@ -321,8 +322,9 @@ details.help code{background:var(--bg);padding:1px 4px;border-radius:4px;font-si
       <div class="ctrl"><label data-i18n="lbl.ppd">Points / décade</label><input id="ppd" type="number" value="60" step="any"></div>
     </div>
     <div class="controls" id="tran-ctrls" style="margin-top:1rem;display:none">
-      <div class="ctrl"><label data-i18n="lbl.tstop">Durée (s)</label><input id="tstop" type="number" value="5e-3" step="any"></div>
+      <div class="ctrl"><label data-i18n="lbl.tstop">Durée (s)</label><input id="tstop" type="text" value="5e-3"></div>
       <div class="ctrl"><label data-i18n="lbl.npts">Nombre de pas</label><input id="npts" type="number" value="600" step="any"></div>
+      <div class="ctrl"><label data-i18n="lbl.imeth">Intégration</label><select id="imeth"><option value="be" data-i18n="opt.be">Euler implicite (robuste)</option><option value="trap" data-i18n="opt.trap">Trapèzes (précis, RF)</option></select></div>
     </div>
     <div style="margin-top:1rem">
       <label style="font-size:.82rem;font-weight:600;color:var(--text2)" data-i18n="lbl.nodes">Nœuds à tracer</label>
@@ -341,7 +343,7 @@ details.help code{background:var(--bg);padding:1px 4px;border-radius:4px;font-si
     <div class="metrics" id="metrics" style="margin-top:1.1rem"></div>
   </div>
 
-  <div class="warn" data-i18n-html="disclaimer"><b>Outil pédagogique —</b> circuits <b>linéaires</b> R, L, C et sources indépendantes (V, I), résolus par <b>analyse nodale modifiée</b> : exact en régime établi (AC) et par Euler implicite en transitoire ; <b>couplage mutuel K</b> (transformateur / WPT) , <b>diode</b> (Shockley, Newton-Raphson) <b>AOP idéal</b>, <b>transistor bipolaire</b> (Ebers-Moll), <b>MOSFET</b> (loi quadratique) et <b>interrupteurs à hystérésis</b> S/W (tension ou courant — circuits à découpage type LTC3588) supportés. Modèles simplifiés (pas de capacités de jonction ; AOP idéal). Donne les ordres de grandeur et la physique, pas un signoff industriel.</div>
+  <div class="warn" data-i18n-html="disclaimer"><b>Outil pédagogique —</b> circuits <b>linéaires</b> R, L, C et sources indépendantes (V, I), résolus par <b>analyse nodale modifiée</b> : exact en régime établi (AC) et par Euler implicite en transitoire ; <b>couplage mutuel K</b> (transformateur / WPT) , <b>diode</b> (Shockley, Newton-Raphson) <b>AOP idéal</b>, <b>transistor bipolaire</b> (Ebers-Moll), <b>MOSFET</b> (loi quadratique) et <b>interrupteurs à hystérésis</b> S/W (tension ou courant — circuits à découpage type LTC3588) supportés. Modèles simplifiés (diode complète : RS, capacité de jonction, claquage ; transistors sans capacités ; AOP idéal). Donne les ordres de grandeur et la physique, pas un signoff industriel.</div>
 
 </div></main>
 
@@ -362,12 +364,25 @@ function pval(s){
   const mul={f:1e-15,p:1e-12,n:1e-9,u:1e-6,m:1e-3,mil:25.4e-6,k:1e3,meg:1e6,g:1e9,t:1e12}[m[2]];
   return mul?parseFloat(m[1])*mul:parseFloat(m[1]);
 }
+// paramètres « clé=valeur » (IS=3u N=1.06 …) → objet aux clés en minuscules
+function kvParams(list){const o={}; for(const w of list){const k=w.indexOf('='); if(k<1)continue; const key=w.slice(0,k).toLowerCase(), v=w.slice(k+1);
+  o[key]=(/^[+-]?(\d|\.\d)/.test(v))?pval(v):v;} return o;}
 function parseNetlist(text){
-  const els=[],nodeset=new Set(['0']),couples=[];
-  for(const raw of text.split(/\n/)){
-    const line=raw.trim(); if(!line||line[0]==='*'||line[0]===';')continue;
-    const tok=line.split(/[\s,()]+/).filter(Boolean); if(tok.length<3)continue;
-    const t0=tok[0].toLowerCase(); if(t0[0]==='.')continue;
+  const els=[],nodeset=new Set(['0']),couples=[],models={},fours=[]; let method=null;
+  const lines=text.split(/\n/).map(r=>r.trim().replace(/\s*=\s*/g,'=').replace(/\s*;.*$/,''));
+  // 1re passe : modèles de diode  .model NOM D(IS=… N=… RS=… CJO=… VJ=… M=… FC=… BV=… IBV=…)
+  for(const line of lines){const tok=line.split(/[\s,()]+/).filter(Boolean);
+    if(/^\.model$/i.test(tok[0]||'')&&tok.length>=3)models[tok[1].toLowerCase()]=kvParams(tok.slice(3));}
+  for(const line of lines){
+    if(!line||line[0]==='*')continue;
+    const tok=line.split(/[\s,()]+/).filter(Boolean);
+    const t0=(tok[0]||'').toLowerCase();
+    if(t0==='.options'||t0==='.option'){const kv=kvParams(tok.slice(1)); if(kv.method)method=/^(trap|gear)/i.test(kv.method)?'trap':'be'; continue;}
+    if(t0==='.four'){   // .four [fréquence] nœud [Vsonde] : fondamental de V(nœud) (et I(Vsonde), Z = V/I) sur les dernières périodes
+      const r=tok.slice(1).filter(w=>!w.includes('=')); let fq=null; if(r.length&&/^[+-]?(\d|\.\d)/.test(r[0]))fq=pval(r.shift());
+      if(r[0])fours.push({freq:fq,node:r[0],src:r[1]||null,per:kvParams(tok.slice(1)).per||20}); continue;}
+    if(tok.length<3)continue;
+    if(t0[0]==='.')continue;
     const type=t0[0], name=tok[0];
     if(type==='k'){couples.push({name,l1:tok[1],l2:tok[2],k:pval(tok[3])});continue;}  // couplage mutuel
     if(type==='o'){const p=tok[1],m=tok[2],o=tok[3]; nodeset.add(p);nodeset.add(m);nodeset.add(o); els.push({type:'o',name,a:p,b:m,out:o});continue;}  // AOP idéal : O1 in+ in- out
@@ -388,7 +403,13 @@ function parseNetlist(text){
     if(type==='r'||type==='c'||type==='l'){el.value=pval(tok[3]);}
     else if(type==='d'){   // D1 a k [Is n]  (Shockley)   |   D1 a k PWL V0 Rd [Vz Rz]  (seuil + résistance dynamique, Zener : modèle des TD)
       if(/^pwl$/i.test(tok[3]||'')){const nm=k=>(tok[k]!==undefined&&!isNaN(parseFloat(tok[k])))?pval(tok[k]):undefined; el.pwl=true; el.v0=nm(4)??0.7; el.rd=nm(5)??0; el.vz=nm(6)??Infinity; el.rz=nm(7)??0; el.Is=1e-14; el.n=1;}
-      else {el.Is=(tok[3]!==undefined&&!isNaN(parseFloat(tok[3])))?pval(tok[3]):1e-14; el.n=(tok[4]!==undefined&&!isNaN(parseFloat(tok[4])))?parseFloat(tok[4]):1;}}
+      else {   // D1 a k [Is n] [IS=… N=… RS=… CJO=… VJ=… M=… FC=… BV=… IBV=…]  ou  D1 a k NOMMODELE
+        const md=models[(tok[3]||'').toLowerCase()]||{}, pos=tok.slice(3).filter(w=>!w.includes('=')&&!models[w.toLowerCase()]), kv=Object.assign({},md,kvParams(tok.slice(3)));
+        el.Is=kv.is??((pos[0]!==undefined&&!isNaN(parseFloat(pos[0])))?pval(pos[0]):1e-14);
+        el.n=kv.n??((pos[1]!==undefined&&!isNaN(parseFloat(pos[1])))?parseFloat(pos[1]):1);
+        el.cj0=kv.cjo??kv.cj0??0; el.vj=kv.vj??1; el.mj=Math.min(kv.m??0.5,0.99); el.fc=Math.min(kv.fc??0.5,0.95);
+        el.bv=kv.bv??Infinity; el.ibv=kv.ibv??1e-3; el.rs=kv.rs||0;
+        if(el.rs>0){const ji=name+'#j'; nodeset.add(ji); els.push({type:'r',name:name+'#rs',a,b:ji,value:el.rs}); el.a=ji;}}}
     else{
       el.dc=0;el.acmag=0;el.acph=0;el.sin=null;
       for(let k=3;k<tok.length;k++){const w=tok[k].toLowerCase();
@@ -405,7 +426,7 @@ function parseNetlist(text){
   for(const c of couples){const e1=inds.find(e=>e.name.toLowerCase()===(''+c.l1).toLowerCase()), e2=inds.find(e=>e.name.toLowerCase()===(''+c.l2).toLowerCase());
     if(e1&&e2)muts.push({i:inds.indexOf(e1),j:inds.indexOf(e2),M:c.k*Math.sqrt(e1.value*e2.value)});}
   const sws=els.filter(e=>e.type==='s'||e.type==='w'); sws.forEach(e=>{e.st=(0>e.Vt);});   // état initial : commande nulle
-  return {els,nodes,idx,inds,muts,sws,diodes:els.filter(e=>e.type==='d'),opamps:els.filter(e=>e.type==='o'),bjts:els.filter(e=>e.type==='q'),moss:els.filter(e=>e.type==='m')};
+  return {method,fours,els,nodes,idx,inds,muts,sws,diodes:els.filter(e=>e.type==='d'),opamps:els.filter(e=>e.type==='o'),bjts:els.filter(e=>e.type==='q'),moss:els.filter(e=>e.type==='m')};
 }
 const cadd=(a,b)=>[a[0]+b[0],a[1]+b[1]], csub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 const cmul=(a,b)=>[a[0]*b[0]-a[1]*b[1],a[0]*b[1]+a[1]*b[0]];
@@ -467,12 +488,21 @@ function mosEval(d,Vg,Vs,Vd){
 const RD_MIN=1e-3, PWL_W=2e-4;
 const softplus=x=>x>30?x:Math.log1p(Math.exp(x)), sigm=x=>x>30?1:x<-30?0:1/(1+Math.exp(-x));
 function dGI(d,Vd){   // conductance tangente + courant, quel que soit le modèle de la diode
-  if(!d.pwl)return diodeGI(Vd,d.Is,d.n);
+  if(!d.pwl){const r=diodeGI(Vd,d.Is,d.n);
+    if(isFinite(d.bv)){const nVt=d.n*VT, e=Math.exp(Math.min(-(Vd+d.bv)/nVt,40)); r.I-=d.ibv*e; r.g+=d.ibv/nVt*e;}   // claquage inverse (BV, IBV)
+    return r;}
   const rd=Math.max(d.rd,RD_MIN), w=PWL_W;
   let I=w/rd*softplus((Vd-d.v0)/w)+GMIN*Vd, g=sigm((Vd-d.v0)/w)/rd+GMIN;
   if(isFinite(d.vz)){const rz=Math.max(d.rz,RD_MIN); I-=w/rz*softplus((-Vd-d.vz)/w); g+=sigm((-Vd-d.vz)/w)/rz;}   // claquage Zener en inverse
   return {g,I};}
-function dLim(d,Vn,Vo){ return d.pwl?Vn:pnjlim(Vn,Vo,d.Is,d.n); }   // PWL lissée = convexe par morceaux : Newton converge sans limitation (un limiteur ferait croire à la convergence)
+function dLim(d,Vn,Vo){ if(d.pwl)return Vn; let v=pnjlim(Vn,Vo,d.Is,d.n);
+  if(isFinite(d.bv))v=-pnjlim(-(v+d.bv),-(Vo+d.bv),d.ibv,d.n)-d.bv;   // même limitation côté claquage
+  return v; }
+// charge et capacité de jonction (déplétion SPICE : CJO, VJ, M ; extension linéaire au-delà de FC·VJ)
+function djq(d,V){const c0=d.cj0,vj=d.vj,m=d.mj,fc=d.fc;
+  if(V<fc*vj){const s=1-V/vj; return {q:c0*vj/(1-m)*(1-Math.pow(s,1-m)),C:c0*Math.pow(s,-m)};}
+  const F1=vj/(1-m)*(1-Math.pow(1-fc,1-m)),F2=Math.pow(1-fc,1+m),F3=1-fc*(1+m),V0=fc*vj;
+  return {q:c0*F1+c0/F2*(F3*(V-V0)+m/(2*vj)*(V*V-V0*V0)),C:c0/F2*(F3+m*V/vj)};}   // PWL lissée = convexe par morceaux : Newton converge sans limitation (un limiteur ferait croire à la convergence)
 function dcOp(net){   // point de repos DC (Newton) : R + diodes + AOP ; C ouverts, L courts
   const N=net.nodes.length,vs=net.els.filter(e=>e.type==='v'),Mv=vs.length,P=net.inds.length,Q=net.opamps.length,K=N+Mv+P+Q;
   const Vn=new Float64Array(N), vd=net.diodes.map(()=>0);
@@ -568,7 +598,7 @@ function acSolve(net,omega){
     if(j>=0){A[j][r]=cadd(A[j][r],[-1,0]);A[r][j]=cadd(A[r][j],[-1,0]);}
     A[r][r]=csub(A[r][r],[0,omega*e.value]);});
   net.muts.forEach(m=>{const ri=N+Mv+m.i,rj=N+Mv+m.j; A[ri][rj]=csub(A[ri][rj],[0,omega*m.M]); A[rj][ri]=csub(A[rj][ri],[0,omega*m.M]);});  // −jωM
-  net.diodes.forEach(d=>{const i=net.idx[d.a],j=net.idx[d.b];const Vd=vnod(Vdc,net.idx,d.a)-vnod(Vdc,net.idx,d.b);sY(i,j,[dGI(d,Vd).g,0]);});  // petit-signal au repos
+  net.diodes.forEach(d=>{const i=net.idx[d.a],j=net.idx[d.b];const Vd=vnod(Vdc,net.idx,d.a)-vnod(Vdc,net.idx,d.b);sY(i,j,[dGI(d,Vd).g,d.cj0?omega*djq(d,Vd).C:0]);});  // petit-signal au repos
   stampBJTMOS_ac(net,Vdc,A);   // petit-signal transistors au point de repos
   // AOP idéal : sortie en courant inconnu (norator) + contrainte V+−V−=0 (nullateur)
   net.opamps.forEach((o,q)=>{const r=N+Mv+P+q,p=net.idx[o.a],m=net.idx[o.b],oN=net.idx[o.out];
@@ -577,15 +607,21 @@ function acSolve(net,omega){
   const x=csolve(A,z,K); const V={'0':[0,0]}; net.nodes.forEach((n,i)=>V[n]=x[i]); return V;
 }
 const srcVal=(e,t)=>e.sin?e.sin.off+e.sin.amp*Math.sin(2*Math.PI*e.sin.freq*t):e.dc;
-function tranRun(net,h,stop){
+function tranRun(net,h,stop,method){
+  // Euler implicite (robuste, amorti) ou trapèzes (précis, sans amortissement numérique : circuits résonants, RF).
+  // Les trapèzes démarrent par deux pas d'Euler, et repassent un pas en Euler après chaque basculement d'interrupteur.
+  const trap=(method||net.method)==='trap';
   const steps=Math.max(1,Math.round(stop/h));
   const N=net.nodes.length, vs=net.els.filter(e=>e.type==='v'), Mv=vs.length, P=net.inds.length, Q=net.opamps.length, K=N+Mv+P+Q;
-  const capV={}; net.els.forEach(e=>{if(e.type==='c')capV[e.name]=0;});
-  const iL=new Float64Array(P), Vn=new Float64Array(N), vdSt=net.diodes.map(()=>0);   // état (Euler implicite)
+  const capV={}, capI={}; net.els.forEach(e=>{if(e.type==='c'){capV[e.name]=0;capI[e.name]=0;}});
+  const iL=new Float64Array(P), vL=new Float64Array(P), Vn=new Float64Array(N), vdSt=net.diodes.map(()=>0);
+  const dq=net.diodes.map(()=>0), dic=net.diodes.map(()=>0);   // charge et courant de jonction (état)
   const vsIdx={}; vs.forEach((e,k)=>vsIdx[e.name.toLowerCase()]=N+k);   // courant de branche des sources V (pour les W)
   (net.sws||[]).forEach(e=>{e.st=(0>e.Vt);});   // état initial des interrupteurs à hystérésis
-  const out={t:[],V:{}}; net.nodes.concat('0').forEach(n=>out.V[n]=[]);
+  const out={t:[],V:{},I:{},method:trap?'trap':'be'}; net.nodes.concat('0').forEach(n=>out.V[n]=[]); vs.forEach(e=>out.I[e.name]=[]);
+  let beLeft=2;
   for(let s=0;s<=steps;s++){const t=s*h; let x=null; const vd=vdSt.slice(); const maxit=(net.diodes.length||net.bjts.length||net.moss.length)?60:1;
+    const tr=trap&&beLeft<=0, k2=tr?2:1;
     for(let it=0;it<maxit;it++){   // Newton-Raphson (1 passe si pas de diode)
       const A=Array.from({length:K},()=>new Float64Array(K)); const z=new Float64Array(K);
       const sG=(i,j,g)=>{if(i>=0)A[i][i]+=g;if(j>=0)A[j][j]+=g;if(i>=0&&j>=0){A[i][j]-=g;A[j][i]-=g;}};
@@ -593,29 +629,42 @@ function tranRun(net,h,stop){
       for(const e of net.els){const i=net.idx[e.a],j=net.idx[e.b];
         if(e.type==='r'){if(e.value>0)sG(i,j,1/e.value);}
         else if(e.type==='s'||e.type==='w'){sG(i,j,1/(e.st?e.Ron:e.Roff));}
-        else if(e.type==='c'){const g=e.value/h;sG(i,j,g);sI(i,j,-g*capV[e.name]);}
+        else if(e.type==='c'){const g=k2*e.value/h;sG(i,j,g);sI(i,j,-g*capV[e.name]-(tr?capI[e.name]:0));}
         else if(e.type==='i'){sI(i,j,srcVal(e,t));}}
       vs.forEach((e,k)=>{const row=N+k,i=net.idx[e.a],j=net.idx[e.b];
         if(i>=0){A[i][row]+=1;A[row][i]+=1;} if(j>=0){A[j][row]-=1;A[row][j]-=1;} z[row]=srcVal(e,t);});
       net.inds.forEach((e,p)=>{const r=N+Mv+p,i=net.idx[e.a],j=net.idx[e.b];
         if(i>=0){A[i][r]+=1;A[r][i]+=1;} if(j>=0){A[j][r]-=1;A[r][j]-=1;}
-        A[r][r]-=e.value/h; z[r]-=(e.value/h)*iL[p];});
-      net.muts.forEach(m=>{const ri=N+Mv+m.i,rj=N+Mv+m.j; A[ri][rj]-=m.M/h; A[rj][ri]-=m.M/h; z[ri]-=(m.M/h)*iL[m.j]; z[rj]-=(m.M/h)*iL[m.i];});
-      net.diodes.forEach((d,di)=>{const i=net.idx[d.a],j=net.idx[d.b];let Vd=vnod(Vn,net.idx,d.a)-vnod(Vn,net.idx,d.b);Vd=dLim(d,Vd,vd[di]);const {g,I}=dGI(d,Vd);sG(i,j,g);sI(i,j,I-g*Vd);vd[di]=Vd;});
+        A[r][r]-=k2*e.value/h; z[r]-=(k2*e.value/h)*iL[p]+(tr?vL[p]:0);});
+      net.muts.forEach(m=>{const ri=N+Mv+m.i,rj=N+Mv+m.j; A[ri][rj]-=k2*m.M/h; A[rj][ri]-=k2*m.M/h; z[ri]-=(k2*m.M/h)*iL[m.j]; z[rj]-=(k2*m.M/h)*iL[m.i];});
+      net.diodes.forEach((d,di)=>{const i=net.idx[d.a],j=net.idx[d.b];let Vd=vnod(Vn,net.idx,d.a)-vnod(Vn,net.idx,d.b);Vd=dLim(d,Vd,vd[di]);const {g,I}=dGI(d,Vd);sG(i,j,g);sI(i,j,I-g*Vd);vd[di]=Vd;
+        if(d.cj0){const J=djq(d,Vd), gc=k2*J.C/h, ic=k2*(J.q-dq[di])/h-(tr?dic[di]:0); sG(i,j,gc); sI(i,j,ic-gc*Vd);}});
       stampBJTMOS_dc(net,Vn,sG,sI,A,z,N,Mv,P,Q);
       net.opamps.forEach((o,q)=>{const r=N+Mv+P+q,p=net.idx[o.a],m=net.idx[o.b],oN=net.idx[o.out];if(oN>=0)A[oN][r]+=1;if(p>=0)A[r][p]+=1;if(m>=0)A[r][m]-=1;});  // AOP idéal
       x=rsolve(A,z,K); let mx=0; for(let i=0;i<N;i++){mx=Math.max(mx,Math.abs(x[i]-Vn[i]));Vn[i]=x[i];}
       if(mx<1e-7+1e-5*Math.max(...Array.from(Vn,Math.abs),1e-9))break;
     }
-    for(let di=0;di<vdSt.length;di++)vdSt[di]=vd[di];
-    net.els.forEach(e=>{if(e.type==='c')capV[e.name]=vnod(Vn,net.idx,e.a)-vnod(Vn,net.idx,e.b);});
-    net.inds.forEach((e,p)=>iL[p]=x[N+Mv+p]);
+    for(let di=0;di<vdSt.length;di++){vdSt[di]=vd[di]; const d=net.diodes[di];
+      if(d.cj0){const J=djq(d,vd[di]); dic[di]=k2*(J.q-dq[di])/h-(tr?dic[di]:0); dq[di]=J.q;}}
+    net.els.forEach(e=>{if(e.type==='c'){const v=vnod(Vn,net.idx,e.a)-vnod(Vn,net.idx,e.b), g=k2*e.value/h;
+      capI[e.name]=g*(v-capV[e.name])-(tr?capI[e.name]:0); capV[e.name]=v;}});
+    net.inds.forEach((e,p)=>{iL[p]=x[N+Mv+p]; vL[p]=vnod(Vn,net.idx,e.a)-vnod(Vn,net.idx,e.b);});
+    let flip=false;
     (net.sws||[]).forEach(e=>{   // mise à jour de l'hystérésis à la fin du pas accepté
       const ctrl=e.type==='s'?vnod(Vn,net.idx,e.c)-vnod(Vn,net.idx,e.d):e.gain*((vsIdx[(''+e.vref).toLowerCase()]!==undefined)?x[vsIdx[(''+e.vref).toLowerCase()]]:0);
-      if(ctrl>e.Vt+e.Vh)e.st=true; else if(ctrl<e.Vt-e.Vh)e.st=false;});
+      const st0=e.st; if(ctrl>e.Vt+e.Vh)e.st=true; else if(ctrl<e.Vt-e.Vh)e.st=false; if(e.st!==st0)flip=true;});
+    beLeft=flip?1:beLeft-1;
     out.t.push(t); net.nodes.concat('0').forEach(n=>out.V[n].push(vnod(Vn,net.idx,n)));
+    vs.forEach((e,k)=>out.I[e.name].push(x[N+k]));
   }
   return out;
+}
+// composante continue et fondamental (phaseur, convention e^{jωt}) d'un signal échantillonné régulièrement, sur les nper dernières périodes
+function fourierAt(t,y,f,nper){
+  const n=t.length, dt=t[1]-t[0], Tw=nper/f, k=Math.min(n-1,Math.round(Tw/dt)); if(k<4)return null;
+  let s0=0,sr=0,si=0,mn=Infinity,mx=-Infinity; const w=2*Math.PI*f;
+  for(let i=n-1-k;i<n;i++){const c=(i===n-1-k||i===n-1)?0.5:1, v=y[i]; s0+=c*v; sr+=c*v*Math.cos(w*t[i]); si-=c*v*Math.sin(w*t[i]); if(v<mn)mn=v; if(v>mx)mx=v;}
+  return {dc:s0/k, re:2*sr/k, im:2*si/k, min:mn, max:mx, nper:k*dt*f};
 }
 
 // ═══════════════ UI ═══════════════
@@ -629,6 +678,29 @@ const PRESETS={
   rc:{m:'tran',tr:[5e-3,600],txt:`* Charge d'un RC (échelon 1 V) — tau = R*C = 1 ms\nV1 in 0 DC 1\nR1 in out 1k\nC1 out 0 1u`},
   transfo:{m:'ac',ac:[1e3,1e6],txt:`* Transformateur — couplage mutuel K. V2/V1 = k*sqrt(L2/L1)\n* secondaire quasi à vide (Rl grand) -> rapport de transformation\nV1 p 0 AC 1\nL1 p 0 1m\nL2 s 0 4m\nRl s 0 100k\nK1 L1 L2 0.98`},
   wpt:{m:'ac',ac:[1e6,1e7],txt:`* Recharge sans fil — deux résonateurs série couplés (f0 ≈ 3,16 MHz)\n* sur-couplage -> SCISSION de fréquence : f± = f0/sqrt(1±k)\nV1 in 0 AC 1\nR1 in a 1\nL1 a b 10u\nC1 b 0 253p\nL2 c d 10u\nC2 d 0 253p\nRl c 0 5\nK1 L1 L2 0.4`},
+  rectenna:{m:'tran',tr:['5.4u',108000],meth:'trap',plot:['out','in'],txt:`* Rectenna 868 MHz : antenne (Thévenin 50 ohms) -> adaptation en L -> doubleur HSMS-2852 -> charge
+* Pav = -10 dBm : amplitude a vide Vs = sqrt(8*50*Pav) = 0,2 V. Duree 5,4 us = 10 RL.Co : regime etabli (calcul ~5 s).
+* Lire : moyenne de V(out) (= V_DC), Z_in = V(in)/I(Vse) et la puissance acceptee au port a (I(Vsa)).
+.model HSMS2850 D(IS=3u N=1.06 RS=25 CJO=0.18p VJ=0.35 M=0.5 BV=3.8 IBV=0.3m)
+.options method=trap
+.four in Vse
+.four a Vsa
+V1 s 0 SIN(0 0.2 868meg)
+Ra s a 50
+Vsa a a1 0
+Cm a1 m 0.82p
+Lm m mx 27n
+RLp mx 0 3.68
+Vse m in 0
+Cc in n1 100p
+Lp1 0 x1 2n
+Cp1 0 n1 0.08p
+D1 x1 n1 HSMS2850
+Lp2 n1 x2 2n
+Cp2 n1 out 0.08p
+D2 x2 out HSMS2850
+Co out 0 100p
+RL out 0 5k`},
   rect:{m:'tran',tr:[8e-3,1200],txt:`* Redresseur demi-onde + lissage (détecteur de crête)\n* la diode laisse passer l'alternance positive, C tient la tension\nV1 in 0 SIN(0 5 1k)\nD1 in out\nR1 out 0 10k\nC1 out 0 10u`},
   clip:{m:'tran',tr:[3e-3,900],txt:`* Écrêteur à diode — la sortie est limitée à ~+0,6 V\nV1 in 0 SIN(0 5 1k)\nR1 in out 1k\nD1 out 0\nR2 out 0 1meg`},
   oamp:{m:'ac',ac:[10,1e6],txt:`* Ampli non-inverseur (AOP idéal) — gain = 1 + R2/R1 = 10\n* O1 in+ in- out\nV1 in 0 AC 1\nO1 in nm out\nR2 out nm 9k\nR1 nm 0 1k`},
@@ -648,8 +720,8 @@ function setMode(m){MODE=m;
   $('plot-title').textContent=t(m==='ac'?'p.bode':'p.tran');
 }
 function loadPreset(k){const p=PRESETS[k]; setInput('net'); $('netlist').value=p.txt; setMode(p.m);
-  if(p.ac){$('fmin').value=p.ac[0];$('fmax').value=p.ac[1];} if(p.tr){$('tstop').value=p.tr[0];$('npts').value=p.tr[1];}
-  CHECKED={}; run();}
+  if(p.ac){$('fmin').value=p.ac[0];$('fmax').value=p.ac[1];} if(p.tr){$('tstop').value=p.tr[0];$('npts').value=p.tr[1];} if($('imeth'))$('imeth').value=p.meth||'be';
+  CHECKED={}; if(p.plot)p.plot.forEach(n=>CHECKED[n]=true); run();}
 
 function refreshNodeChecks(nodes){
   const box=$('node-checks'); box.innerHTML='';
@@ -668,7 +740,7 @@ function run(){
   if(!net.els.some(e=>e.type==='v'||e.type==='i')){status(t('err.nosrc'),true);return;}
   // sondes du schéma → ne tracer que les nœuds sondés
   if(INPUT==='sch' && PROBES.size){const E=extractNodes(); CHECKED={}; PROBES.forEach(k=>{const p=k.split('_').map(Number); const nm=E.nameOf(p[0],p[1]); if(nm!=='0')CHECKED[nm]=true;});}
-  LASTNODES=net.nodes.slice(); refreshNodeChecks(net.nodes);
+  LASTNODES=net.nodes.filter(n=>!n.includes('#'));   // nœuds internes (RS des diodes) masqués refreshNodeChecks(LASTNODES);
   try{
     if(MODE==='ac'){
       const f1=parseFloat($('fmin').value), f2=parseFloat($('fmax').value), ppd=Math.max(4,parseFloat($('ppd').value)||40);
@@ -679,10 +751,12 @@ function run(){
         const V=acSolve(net,2*Math.PI*f); net.nodes.forEach(n=>{MAG[n].push(cabs(V[n]));PH[n].push(Math.atan2(V[n][1],V[n][0])*180/Math.PI);});}
       RESULT={mode:'ac',F,MAG,PH,nodes:net.nodes}; status('✓ '+(nd+1)+' '+t('s.freqpts'));
     } else {
-      const stop=parseFloat($('tstop').value), npts=Math.max(20,parseFloat($('npts').value)||400);
+      const stop=pval($('tstop').value), npts=Math.max(20,pval($('npts').value)||400);
       if(!(stop>0)){status(t('err.tstop'),true);return;}
-      const h=stop/npts; const out=tranRun(net,h,stop);
-      RESULT={mode:'tran',t:out.t,V:out.V,nodes:net.nodes}; status('✓ '+out.t.length+' '+t('s.tpts'));
+      const h=stop/npts, meth=net.method||($('imeth')?$('imeth').value:'be'); const out=tranRun(net,h,stop,meth);
+      const s0=net.els.find(e=>e.type==='v'&&e.sin&&e.sin.freq>0);
+      RESULT={mode:'tran',t:out.t,V:out.V,I:out.I,nodes:net.nodes,f0:s0?s0.sin.freq:null,fours:net.fours,method:out.method};
+      status('✓ '+out.t.length+' '+t('s.tpts')+' · '+t(out.method==='trap'?'s.trap':'s.be'));
     }
   }catch(e){status('Erreur de calcul : '+e.message,true);return;}
   redraw();
@@ -778,6 +852,18 @@ function buildMetrics(){
     const v=R.V[n]; const v0=v[0], vend=v[v.length-1]; let vmx=-1e9,vmn=1e9;v.forEach(a=>{if(a>vmx)vmx=a;if(a<vmn)vmn=a;});
     card(t('m.out'),'V('+n+')','');
     card(t('m.final'),niceFmt(vend)+' V','t = '+fmtTime(R.t[R.t.length-1]),true);
+    const tEnd=R.t[R.t.length-1];
+    if(R.f0&&tEnd*R.f0>=4){const np=Math.min(20,Math.floor(tEnd*R.f0/2)), F0=fourierAt(R.t,v,R.f0,np);
+      if(F0){card(t('m.avg'),niceFmt(F0.dc)+' V',t('m.avgsub').replace('N',np));
+        card(t('m.ripple'),niceFmt(F0.max-F0.min)+' V',t('m.ripsub').replace('N',np));}}
+    (R.fours||[]).forEach(fo=>{const f=fo.freq||R.f0; if(!f||!R.V[fo.node])return; const np=Math.min(fo.per,Math.floor(tEnd*f/2)); const V1=fourierAt(R.t,R.V[fo.node],f,np); if(!V1)return;
+      const ph=a=>(Math.atan2(a.im,a.re)*180/Math.PI).toFixed(1)+'°';
+      card('V('+fo.node+') · '+fmtFreq(f)+'Hz',niceFmt(Math.hypot(V1.re,V1.im))+' V',ph(V1)+' · DC '+niceFmt(V1.dc)+' V');
+      const key=fo.src&&Object.keys(R.I||{}).find(k=>k.toLowerCase()===fo.src.toLowerCase());
+      if(key){const I1=fourierAt(R.t,R.I[key],f,np); const Z=cdiv([V1.re,V1.im],[I1.re,I1.im]);
+        card('I('+key+')',niceFmt(Math.hypot(I1.re,I1.im))+' A',ph(I1));
+        card(t('m.zin'),niceFmt(Z[0])+(Z[1]<0?' − j':' + j')+niceFmt(Math.abs(Z[1]))+' Ω','Z = V('+fo.node+')/I('+key+')',true);
+        card(t('m.pin'),fmtSI(0.5*(V1.re*I1.re+V1.im*I1.im),'W'),'½·Re(V·I*)');}});
     card(t('m.minmax'),niceFmt(vmn)+' … '+niceFmt(vmx),'V');
     const os=vmx>Math.max(v0,vend)?(vmx-vend)/(Math.abs(vend)||1)*100:0;
     if(os>1)card(t('m.over'),os.toFixed(0)+' %','dépassement');
@@ -1315,7 +1401,7 @@ const TDS=[
 let TDCUR=null, TDVAR=0;
 function initTD(){const sel=$('td-sel'); sel.innerHTML='<option value="">— choisir un montage —</option>'; let g=null,og=null;
   TDS.forEach(e=>{if(e.td!==g){g=e.td;og=document.createElement('optgroup');og.label=g;sel.appendChild(og);} const o=document.createElement('option');o.value=e.id;o.textContent=e.t;og.appendChild(o);});}
-function loadTD(id){TDCUR=TDS.find(e=>e.id===id)||null;TDVAR=0;applyTD();}
+function loadTD(id){TDCUR=TDS.find(e=>e.id===id)||null;TDVAR=0;if($('imeth'))$('imeth').value='be';applyTD();}   // exercices des TD : Euler implicite (comportement d'origine)
 function applyTD(){
   const e=TDCUR, vb=$('td-vars'), dsc=$('td-desc'); vb.innerHTML=''; if(!e){dsc.style.display='none';return;} dsc.style.display='';
   (e.vars||[]).forEach((v,i)=>{const b=document.createElement('button');b.className='tool'+(i===TDVAR?' on':'');b.textContent=v.l;b.onclick=()=>{TDVAR=i;applyTD();};vb.appendChild(b);});
@@ -1399,11 +1485,17 @@ const I18N={
  'pre.oamp':{fr:'Ampli non-inverseur (AOP)',en:'Non-inverting amp (op-amp)'},'pre.aflt':{fr:'Filtre actif passe-bas (AOP)',en:'Active low-pass filter (op-amp)'},
  'pre.piezo':{fr:'Récupération piézo (pont + stockage)',en:'Piezo harvesting (bridge + storage)'},
  'pre.ce':{fr:'Ampli émetteur commun (BJT)',en:'Common-emitter amp (BJT)'},'pre.cs':{fr:'Ampli source commune (MOS)',en:'Common-source amp (MOS)'},'pre.mosinv':{fr:'Inverseur NMOS (commutation)',en:'NMOS inverter (switching)'},
+ 'pre.rectenna':{fr:'Rectenna 868 MHz (doubleur Schottky adapté)',en:'868 MHz rectenna (matched Schottky doubler)'},
+ 'lbl.imeth':{fr:'Intégration',en:'Integration'},'opt.be':{fr:'Euler implicite (robuste)',en:'Backward Euler (robust)'},'opt.trap':{fr:'Trapèzes (précis, RF)',en:'Trapezoidal (accurate, RF)'},
+ 's.be':{fr:'Euler implicite',en:'backward Euler'},'s.trap':{fr:'trapèzes',en:'trapezoidal'},
+ 'm.avg':{fr:'Moyenne (valeur DC)',en:'Average (DC value)'},'m.avgsub':{fr:'sur les N dernières périodes',en:'over the last N periods'},
+ 'm.ripple':{fr:'Ondulation crête à crête',en:'Peak-to-peak ripple'},'m.ripsub':{fr:'sur les N dernières périodes',en:'over the last N periods'},
+ 'm.zin':{fr:'Impédance au fondamental',en:'Impedance at the fundamental'},'m.pin':{fr:'Puissance active',en:'Active power'},
  'pre.ltc':{fr:'LTC3588 — récupération ME (chaîne complète)',en:'LTC3588 — ME harvesting (full chain)'},
  'tool.trf':{fr:'Transfo',en:'Xformer'},
  'help.sum':{fr:'Aide-mémoire syntaxe',en:'Syntax cheat-sheet'},
- 'help.body':{fr:"<code>R1 a b 1k</code> · <code>C1 a b 100n</code> · <code>L1 a b 10m</code> — résistance / condensateur / bobine entre nœuds <code>a</code> et <code>b</code>.<br><code>V1 in 0 AC 1</code> — source de tension (entrée fréquentielle, amplitude 1, phase optionnelle <code>AC 1 90</code>).<br><code>V1 in 0 DC 1</code> — échelon ; <code>V1 in 0 SIN(0 1 1k)</code> — sinus (offset, amplitude, fréquence) pour le transitoire.<br><code>I1 a b AC 1</code> — source de courant. <code>K1 L1 L2 0.5</code> — couplage mutuel entre deux bobines (transfo / WPT ; M = k·√(L1·L2)). <code>D1 a k</code> — diode (anode <code>a</code> → cathode <code>k</code> ; Shockley, options <code>Is n</code>). <code>O1 e+ e- s</code> — AOP idéal (entrées <code>e+</code>/<code>e-</code>, sortie <code>s</code>).<br><code>Q1 c b e NPN</code> — transistor bipolaire (collecteur, base, émetteur ; <code>NPN</code>/<code>PNP</code>, options <code>Is βF βR</code>). <code>M1 d g s NMOS</code> — MOSFET (drain, grille, source ; <code>NMOS</code>/<code>PMOS</code>, options <code>Kp Vth λ</code>).<br><code>S1 a b c d Ron Roff Vt Vh</code> — interrupteur à <b>hystérésis</b> commandé en tension : fermé si V(<code>c</code>)−V(<code>d</code>) &gt; Vt+Vh, ouvert si &lt; Vt−Vh. <code>W1 a b V1 gain Ron Roff Vt Vh</code> — idem, commandé par gain·I(<code>V1</code>) (courant d'une source V, p. ex. de 0 V en sonde). Masse = nœud <code>0</code>. Suffixes : f p n u m k meg g.",
-            en:"<code>R1 a b 1k</code> · <code>C1 a b 100n</code> · <code>L1 a b 10m</code> — resistor / capacitor / inductor between nodes <code>a</code> and <code>b</code>.<br><code>V1 in 0 AC 1</code> — voltage source (frequency-domain input, magnitude 1, optional phase <code>AC 1 90</code>).<br><code>V1 in 0 DC 1</code> — step ; <code>V1 in 0 SIN(0 1 1k)</code> — sine (offset, amplitude, frequency) for transient.<br><code>I1 a b AC 1</code> — current source. <code>K1 L1 L2 0.5</code> — mutual coupling between two inductors (transformer / WPT ; M = k·√(L1·L2)). <code>D1 a k</code> — diode (anode <code>a</code> → cathode <code>k</code> ; Shockley, options <code>Is n</code>). <code>O1 e+ e- s</code> — ideal op-amp (inputs <code>e+</code>/<code>e-</code>, output <code>s</code>).<br><code>Q1 c b e NPN</code> — bipolar transistor (collector, base, emitter ; <code>NPN</code>/<code>PNP</code>, options <code>Is βF βR</code>). <code>M1 d g s NMOS</code> — MOSFET (drain, gate, source ; <code>NMOS</code>/<code>PMOS</code>, options <code>Kp Vth λ</code>).<br><code>S1 a b c d Ron Roff Vt Vh</code> — <b>hysteretic</b> voltage-controlled switch: closed if V(<code>c</code>)−V(<code>d</code>) &gt; Vt+Vh, open if &lt; Vt−Vh. <code>W1 a b V1 gain Ron Roff Vt Vh</code> — same, controlled by gain·I(<code>V1</code>) (branch current of a V source, e.g. a 0 V probe). Ground = node <code>0</code>. Suffixes: f p n u m k meg g."},
+ 'help.body':{fr:"<code>R1 a b 1k</code> · <code>C1 a b 100n</code> · <code>L1 a b 10m</code> — résistance / condensateur / bobine entre nœuds <code>a</code> et <code>b</code>.<br><code>V1 in 0 AC 1</code> — source de tension (entrée fréquentielle, amplitude 1, phase optionnelle <code>AC 1 90</code>).<br><code>V1 in 0 DC 1</code> — échelon ; <code>V1 in 0 SIN(0 1 1k)</code> — sinus (offset, amplitude, fréquence) pour le transitoire.<br><code>I1 a b AC 1</code> — source de courant. <code>K1 L1 L2 0.5</code> — couplage mutuel entre deux bobines (transfo / WPT ; M = k·√(L1·L2)). <code>D1 a k</code> — diode (anode <code>a</code> → cathode <code>k</code> ; Shockley, options <code>Is n</code>). <code>O1 e+ e- s</code> — AOP idéal (entrées <code>e+</code>/<code>e-</code>, sortie <code>s</code>).<br><code>Q1 c b e NPN</code> — transistor bipolaire (collecteur, base, émetteur ; <code>NPN</code>/<code>PNP</code>, options <code>Is βF βR</code>). <code>M1 d g s NMOS</code> — MOSFET (drain, grille, source ; <code>NMOS</code>/<code>PMOS</code>, options <code>Kp Vth λ</code>).<br><code>S1 a b c d Ron Roff Vt Vh</code> — interrupteur à <b>hystérésis</b> commandé en tension : fermé si V(<code>c</code>)−V(<code>d</code>) &gt; Vt+Vh, ouvert si &lt; Vt−Vh. <code>W1 a b V1 gain Ron Roff Vt Vh</code> — idem, commandé par gain·I(<code>V1</code>) (courant d'une source V, p. ex. de 0 V en sonde). Masse = nœud <code>0</code>. Suffixes : f p n u m k meg g.<br><b>Diode complète</b> : <code>D1 a k IS=3u N=1.06 RS=25 CJO=0.18p VJ=0.35 M=0.5 BV=3.8 IBV=0.3m</code> (résistance série, capacité de jonction, claquage), ou <code>.model HSMS2850 D(IS=3u N=1.06 …)</code> puis <code>D1 a k HSMS2850</code>.<br><code>.options method=trap</code> — intégration par les trapèzes (circuits résonants, RF ; sinon Euler implicite, plus amorti). <code>.four in Vse</code> — fondamental de V(<code>in</code>) et de I(<code>Vse</code>) sur les 20 dernières périodes de la 1re source SIN : amplitude, phase, impédance Z = V/I et puissance active ; la moyenne (valeur DC) du nœud tracé s'affiche aussi.",
+            en:"<code>R1 a b 1k</code> · <code>C1 a b 100n</code> · <code>L1 a b 10m</code> — resistor / capacitor / inductor between nodes <code>a</code> and <code>b</code>.<br><code>V1 in 0 AC 1</code> — voltage source (frequency-domain input, magnitude 1, optional phase <code>AC 1 90</code>).<br><code>V1 in 0 DC 1</code> — step ; <code>V1 in 0 SIN(0 1 1k)</code> — sine (offset, amplitude, frequency) for transient.<br><code>I1 a b AC 1</code> — current source. <code>K1 L1 L2 0.5</code> — mutual coupling between two inductors (transformer / WPT ; M = k·√(L1·L2)). <code>D1 a k</code> — diode (anode <code>a</code> → cathode <code>k</code> ; Shockley, options <code>Is n</code>). <code>O1 e+ e- s</code> — ideal op-amp (inputs <code>e+</code>/<code>e-</code>, output <code>s</code>).<br><code>Q1 c b e NPN</code> — bipolar transistor (collector, base, emitter ; <code>NPN</code>/<code>PNP</code>, options <code>Is βF βR</code>). <code>M1 d g s NMOS</code> — MOSFET (drain, gate, source ; <code>NMOS</code>/<code>PMOS</code>, options <code>Kp Vth λ</code>).<br><code>S1 a b c d Ron Roff Vt Vh</code> — <b>hysteretic</b> voltage-controlled switch: closed if V(<code>c</code>)−V(<code>d</code>) &gt; Vt+Vh, open if &lt; Vt−Vh. <code>W1 a b V1 gain Ron Roff Vt Vh</code> — same, controlled by gain·I(<code>V1</code>) (branch current of a V source, e.g. a 0 V probe). Ground = node <code>0</code>. Suffixes: f p n u m k meg g.<br><b>Full diode</b>: <code>D1 a k IS=3u N=1.06 RS=25 CJO=0.18p VJ=0.35 M=0.5 BV=3.8 IBV=0.3m</code> (series resistance, junction capacitance, breakdown), or <code>.model HSMS2850 D(IS=3u N=1.06 …)</code> then <code>D1 a k HSMS2850</code>.<br><code>.options method=trap</code> — trapezoidal integration (resonant and RF circuits; otherwise backward Euler, more damped). <code>.four in Vse</code> — fundamental of V(<code>in</code>) and I(<code>Vse</code>) over the last 20 periods of the first SIN source: magnitude, phase, impedance Z = V/I and active power; the average (DC value) of the plotted node is shown as well."},
  'p.analysis':{fr:'Analyse',en:'Analysis'},
  'mode.ac':{fr:'Fréquentiel (Bode)',en:'Frequency (Bode)'},'mode.tran':{fr:'Transitoire',en:'Transient'},
  'lbl.fmin':{fr:'Fréquence min (Hz)',en:'Min frequency (Hz)'},'lbl.fmax':{fr:'Fréquence max (Hz)',en:'Max frequency (Hz)'},'lbl.ppd':{fr:'Points / décade',en:'Points / decade'},
@@ -1414,7 +1506,7 @@ const I18N={
  'ax.gain':{fr:'Gain (dB)',en:'Gain (dB)'},'ax.phase':{fr:'Phase (°)',en:'Phase (°)'},'ax.freq':{fr:'Fréquence (Hz)',en:'Frequency (Hz)'},
  'ax.time':{fr:'Temps',en:'Time'},'ax.volt':{fr:'Tension (V)',en:'Voltage (V)'},
  'sub.bode':{fr:'Trait plein = gain (dB) ; pointillé = phase (°). Échelle de fréquence logarithmique.',en:'Solid = gain (dB); dashed = phase (°). Logarithmic frequency axis.'},
- 'sub.tran':{fr:'Réponse temporelle des nœuds sélectionnés (Euler implicite).',en:'Time response of the selected nodes (backward Euler).'},
+ 'sub.tran':{fr:'Réponse temporelle des nœuds sélectionnés (Euler implicite ou trapèzes).',en:'Time response of the selected nodes (backward Euler or trapezoidal).'},
  'm.out':{fr:'Sortie analysée',en:'Analysed output'},'m.peak':{fr:'Pic / résonance',en:'Peak / resonance'},'m.bw':{fr:'Bande passante −3 dB',en:'−3 dB bandwidth'},'m.bwsub':{fr:'autour du pic',en:'around the peak'},
  'm.cut':{fr:'Coupure −3 dB',en:'−3 dB cutoff'},'m.dchf':{fr:'Gain DC → HF',en:'DC → HF gain'},'m.dchfsub':{fr:'|V| à fmin → fmax',en:'|V| at fmin → fmax'},
  'm.final':{fr:'Valeur finale',en:'Final value'},'m.minmax':{fr:'Min … Max',en:'Min … Max'},'m.over':{fr:'Dépassement',en:'Overshoot'},
@@ -1424,8 +1516,8 @@ const I18N={
  'err.freq':{fr:'Plage de fréquence invalide (0 < fmin < fmax).',en:'Invalid frequency range (0 < fmin < fmax).'},
  'err.tstop':{fr:'Durée invalide.',en:'Invalid duration.'},
  'err.dc':{fr:'Point de repos DC impossible (circuit incomplet ?).',en:'DC operating point failed (incomplete circuit?).'},
- 'disclaimer':{fr:"<b>Outil pédagogique —</b> R, L, C, sources (V, I), <b>couplage mutuel K</b> / <b>transformateur</b>, <b>diode</b> (Shockley), <b>AOP idéal</b>, <b>transistor bipolaire</b> (Ebers-Moll), <b>MOSFET</b> (loi quadratique, niveau 1) et <b>interrupteurs à hystérésis</b> S/W (commande en tension ou en courant — circuits à découpage type LTC3588), résolus par <b>analyse nodale modifiée</b> + Newton-Raphson : DC, AC petit-signal (linéarisé au point de repos) et transitoire (Euler implicite ; l'état des interrupteurs est mis à jour à chaque pas). Modèles simplifiés (pas de capacités de jonction ni d'effets de canal court ; AOP idéal). Donne les ordres de grandeur et la physique, pas un signoff industriel.",
-              en:"<b>Educational tool —</b> R, L, C, sources (V, I), <b>mutual coupling K</b> / <b>transformer</b>, <b>diode</b> (Shockley), <b>ideal op-amp</b>, <b>bipolar transistor</b> (Ebers-Moll), <b>MOSFET</b> (level-1 square law) and <b>hysteretic switches</b> S/W (voltage- or current-controlled — switching circuits like the LTC3588), solved by <b>modified nodal analysis</b> + Newton-Raphson: DC, small-signal AC (linearised at the operating point) and transient (backward Euler; switch states update every step). Simplified models (no junction capacitances or short-channel effects; ideal op-amp). Gives orders of magnitude and the physics, not an industrial sign-off."},
+ 'disclaimer':{fr:"<b>Outil pédagogique —</b> R, L, C, sources (V, I), <b>couplage mutuel K</b> / <b>transformateur</b>, <b>diode</b> (Shockley), <b>AOP idéal</b>, <b>transistor bipolaire</b> (Ebers-Moll), <b>MOSFET</b> (loi quadratique, niveau 1) et <b>interrupteurs à hystérésis</b> S/W (commande en tension ou en courant — circuits à découpage type LTC3588), résolus par <b>analyse nodale modifiée</b> + Newton-Raphson : DC, AC petit-signal (linéarisé au point de repos) et transitoire (Euler implicite ou trapèzes ; l'état des interrupteurs est mis à jour à chaque pas). Modèles simplifiés (diode complète : RS, capacité de jonction, claquage ; transistors sans capacités ni effets de canal court ; AOP idéal). Donne les ordres de grandeur et la physique, pas un signoff industriel.",
+              en:"<b>Educational tool —</b> R, L, C, sources (V, I), <b>mutual coupling K</b> / <b>transformer</b>, <b>diode</b> (Shockley), <b>ideal op-amp</b>, <b>bipolar transistor</b> (Ebers-Moll), <b>MOSFET</b> (level-1 square law) and <b>hysteretic switches</b> S/W (voltage- or current-controlled — switching circuits like the LTC3588), solved by <b>modified nodal analysis</b> + Newton-Raphson: DC, small-signal AC (linearised at the operating point) and transient (backward Euler or trapezoidal; switch states update every step). Simplified models (full diode: RS, junction capacitance, breakdown; transistors without capacitances or short-channel effects; ideal op-amp). Gives orders of magnitude and the physics, not an industrial sign-off."},
  'footer.lic':{fr:'© 2026 Hakeim Talleb · EMtools · <a href="LICENSE">Tous droits réservés</a>',en:'© 2026 Hakeim Talleb · EMtools · <a href="LICENSE">All rights reserved</a>'},
  'footer.home':{fr:'← Tous les outils EMtools',en:'← All EMtools'}
 };
