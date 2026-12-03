@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Champ RF mesuré au smartphone — EMtools</title>
+<style>
+:root{--bg:#0f1419;--panel:#1a2129;--panel2:#222b35;--ink:#e6edf3;--mut:#8b97a3;--acc:#4db6a4;--acc2:#e0884b;--line:#2d3742;--bad:#e05a5a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;font-weight:650}header .sub{color:var(--mut);font-size:13px}
+.lang{margin-left:auto;display:flex;gap:6px}
+.lang button{background:var(--panel2);color:var(--mut);border:1px solid var(--line);border-radius:7px;padding:5px 11px;cursor:pointer;font-size:13px}
+.lang button.on{background:var(--acc);color:#06231d;border-color:var(--acc);font-weight:650}
+.wrap{max-width:1060px;margin:0 auto;padding:20px 22px 90px}
+a.back{color:var(--acc);text-decoration:none;font-size:13px}
+.tabs{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
+.tabs button{background:var(--panel2);color:var(--mut);border:1px solid var(--line);border-radius:9px;padding:8px 14px;cursor:pointer;font-size:13.5px}
+.tabs button.on{background:var(--acc);color:#06231d;border-color:var(--acc);font-weight:650}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:18px}
+.card h2{font-size:16px;margin:0 0 6px}.card h3{font-size:13px;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.05em;color:var(--acc)}
+.lead{color:var(--mut);font-size:14px;margin:0 0 14px}
+.grid2{display:grid;grid-template-columns:330px 1fr;gap:18px;align-items:start}
+@media(max-width:780px){.grid2{grid-template-columns:1fr}}
+label{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 4px}
+input[type=number],select{width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+input[type=range]{width:100%}.rng{display:flex;align-items:center;gap:10px}.rng input[type=range]{flex:1}.rng b{min-width:74px;text-align:right;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px}.row>*{flex:1}
+canvas{max-width:100%;background:#0b0f14;border-radius:8px;display:block}
+.cap{font-size:12px;color:var(--mut);text-align:center;margin-top:6px}
+.eq{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:10px 13px;margin:12px 0;font-size:14px;overflow-x:auto}
+.eq.warn{border-left-color:var(--acc2)}
+.metrics{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.metric{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 13px;min-width:120px}
+.metric .k{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.metric .v{font-size:18px;font-weight:680;margin-top:2px}.metric .v small{font-size:11px;color:var(--mut)}
+.metric.good{border-color:var(--acc)}.metric.bad{border-color:var(--bad)}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right}th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:500}
+td input[type=number]{width:66px;padding:4px 6px;font-size:13px;text-align:right}
+.note{font-size:13px;color:var(--mut);margin-top:12px}
+.chk{display:flex;align-items:center;gap:8px;font-size:13.5px;margin:6px 0}.chk input{width:auto}
+.pill{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:4px 11px;margin:3px 4px 0 0;font-size:12.5px;cursor:pointer;color:var(--mut)}
+.pill:hover{border-color:var(--acc);color:var(--ink)}
+.yes{color:var(--acc)}.no{color:var(--bad)}.part{color:var(--acc2)}
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">← EMtools</a>
+  <h1 data-i18n="title">Champ RF mesuré au smartphone</h1>
+  <span class="sub" data-i18n="sub">RSSI → densité de puissance → champ E, encadré, comparé à l'ICNIRP</span>
+  <div class="lang"><button id="lf" class="on" onclick="setLang('fr')">FR</button><button id="le" onclick="setLang('en')">EN</button></div>
+</header>
+<div class="wrap">
+  <div class="tabs">
+    <button id="tab-mes" class="on" onclick="showTab('mes')" data-i18n="t.mes">1 · Du RSSI au champ</button>
+    <button id="tab-inc" onclick="showTab('inc')" data-i18n="t.inc">2 · Budget d'incertitude</button>
+    <button id="tab-duty" onclick="showTab('duty')" data-i18n="t.duty">3 · Rapport cyclique</button>
+    <button id="tab-cmp" onclick="showTab('cmp')" data-i18n="t.cmp">4 · La box ou le téléphone ?</button>
+    <button id="tab-api" onclick="showTab('api')" data-i18n="t.api">5 · Faisabilité (API)</button>
+  </div>
+
+  <!-- ════ 1 · RSSI → CHAMP ════ -->
+  <div id="pane-mes">
+    <div class="card">
+      <h2 data-i18n="me.h">Du RSSI au champ électrique</h2>
+      <p class="lead" data-i18n="me.lead">Un téléphone ne mesure pas E. Il mesure une <b>puissance reçue</b> (RSSI, en dBm) par une antenne dont le gain est inconnu. On remonte au champ incident par la <b>surface équivalente</b> de cette antenne, ce qui n'a de sens qu'en <b>champ lointain</b> et pour une <b>onde plane</b>. Le résultat honnête n'est pas un nombre, c'est l'<b>intervalle</b> tracé plus bas.</p>
+      <div class="eq">P_r = 10<sup>(RSSI−30)/10</sup> &nbsp;·&nbsp; A_eff = G·λ²/4π &nbsp;·&nbsp; S = P_r / A_eff &nbsp;·&nbsp; <b>E = √(η₀·S)</b> &nbsp; (η₀ = 377 Ω)</div>
+      <div class="grid2">
+        <div>
+          <label data-i18n="me.band">Bande</label>
+          <select id="me-band" onchange="mes()"></select>
+          <label><span data-i18n="me.rssi">RSSI mesuré (dBm)</span></label>
+          <div class="rng"><input type="range" id="me-rssi" min="-95" max="-20" step="1" value="-45" oninput="mes()"><b id="me-rssi-b"></b></div>
+          <div id="me-presets" style="margin-top:4px"></div>
+          <label data-i18n="me.gain">Gain d'antenne supposé du téléphone (dBi)</label>
+          <input type="number" id="me-gain" value="0" step="0.5" oninput="mes()">
+          <label data-i18n="me.pop">Population</label>
+          <select id="me-pop" onchange="mes()"><option value="0" data-i18n="me.public">Public</option><option value="1" data-i18n="me.worker">Travailleurs</option></select>
+          <div class="metrics" id="me-metrics"></div>
+        </div>
+        <div>
+          <canvas id="cv-scale" width="600" height="200"></canvas>
+          <div class="cap" data-i18n="me.cap">Échelle logarithmique du champ E : estimation ponctuelle (trait blanc), encadrement garanti (orange), incertitude élargie k=2 (vert), niveau de référence ICNIRP (rouge)</div>
+          <div id="me-verdict" class="eq" style="font-size:13px"></div>
+          <table id="me-table"></table>
+          <p class="note" data-i18n="me.note">Les largeurs des deux intervalles viennent de l'onglet <b>Budget d'incertitude</b>. L'encadrement garanti est l'arithmétique d'intervalles sur les dB (majorant rigoureux sous les hypothèses saisies) ; l'intervalle k=2 est la convention métrologique (GUM), plus étroit mais seulement probabiliste.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ 2 · BUDGET D'INCERTITUDE ════ -->
+  <div id="pane-inc" style="display:none">
+    <div class="card">
+      <h2 data-i18n="in.h">Budget d'incertitude : pourquoi un chiffre unique serait une imposture</h2>
+      <p class="lead" data-i18n="in.lead">Chaque ligne est un écart, en dB, entre la densité de puissance <b>vraie</b> et celle qu'on estime depuis le RSSI. Les bornes sont <b>asymétriques</b> quand le biais a un sens physique connu : un masquage par la main ne peut que faire <i>sous-estimer</i> le champ, donc il pousse la borne haute vers le haut. Les valeurs par défaut sont des ordres de grandeur de la littérature, à remplacer par les tiens dès qu'un téléphone est caractérisé.</p>
+      <div class="eq">garanti : &nbsp;Δ_min = Σ lo<sub>i</sub> &nbsp;,&nbsp; Δ_max = Σ hi<sub>i</sub> &nbsp;&nbsp;|&nbsp;&nbsp; GUM : &nbsp;u<sub>i</sub> = (hi−lo)/2√3 &nbsp;,&nbsp; U = 2·√(Σ u<sub>i</sub>²) &nbsp; autour du centre Σ (hi+lo)/2</div>
+      <div class="grid2">
+        <div>
+          <h3 data-i18n="in.mit">Parades de mesure</h3>
+          <div id="in-mits"></div>
+          <p class="note" data-i18n="in.mitnote">Chaque parade réécrit les bornes de la ligne correspondante. Décoche tout pour retrouver le cas « téléphone en main, une seule position, aucun étalonnage », qui est le cas d'usage réel d'une appli grand public.</p>
+          <div class="metrics" id="in-metrics"></div>
+        </div>
+        <div>
+          <table id="in-table"></table>
+          <p class="note" data-i18n="in.note">Sans parade, l'étalement dépasse 50 dB en puissance, soit un facteur ~300 sur E. C'est là que se joue la différence entre un jouet et un instrument : les parades ne suppriment pas l'incertitude, elles la ramènent à un niveau où la comparaison réglementaire garde un sens.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ 3 · RAPPORT CYCLIQUE ════ -->
+  <div id="pane-duty" style="display:none">
+    <div class="card">
+      <h2 data-i18n="du.h">Rapport cyclique : le RSSI mesure une crête, la réglementation moyenne</h2>
+      <p class="lead" data-i18n="du.lead">Le RSSI est lu <b>pendant</b> une trame, presque toujours une <b>balise</b> (beacon) émise toutes les ~100 ms pendant ~1 ms. Une box au repos n'émet donc que ~1 % du temps. Or l'ICNIRP compare une <b>moyenne</b> sur 6 min (1998) ou 30 min (2020, corps entier). L'estimation issue du RSSI est une <b>crête</b> : elle majore la moyenne, quel que soit le trafic.</p>
+      <div class="eq">S<sub>moy</sub> = δ · S<sub>crête</sub> &nbsp;→&nbsp; <b>E<sub>moy</sub> = √δ · E<sub>crête</sub></b> &nbsp;&nbsp; avec δ ≤ 1 &nbsp;→&nbsp; E<sub>moy</sub> ≤ E<sub>crête</sub> <span style="color:var(--acc)">(majorant garanti, sans hypothèse)</span></div>
+      <div class="grid2">
+        <div>
+          <label><span data-i18n="du.duty">Rapport cyclique δ (%)</span></label>
+          <div class="rng"><input type="range" id="du-duty" min="-30" max="0" step="1" value="-20" oninput="duty()"><b id="du-duty-b"></b></div>
+          <div id="du-presets" style="margin-top:4px"></div>
+          <div class="metrics" id="du-metrics"></div>
+          <p class="note" data-i18n="du.note2">Le curseur est logarithmique (de 0,1 % à 100 %). Il reprend le RSSI et la bande de l'onglet 1.</p>
+        </div>
+        <div>
+          <canvas id="cv-duty" width="600" height="200"></canvas>
+          <div class="cap" data-i18n="du.cap">Densité de puissance normalisée sur 500 ms : impulsions à période 100 ms, largeur δ·100 ms ; le trait vert est la moyenne réglementaire</div>
+          <div class="eq warn" style="font-size:13px" data-i18n="du.note">Une appli ne peut pas mesurer δ directement : il faudrait compter les trames, ce que l'API Wi-Fi d'Android n'expose pas. Deux issues honnêtes : (1) annoncer la crête comme <b>majorant</b>, ce qui reste rigoureux et suffit tant qu'on est loin de la limite ; (2) estimer δ par le débit observé, ce qui n'est plus garanti. La première est la seule défendable dans un cadre normatif.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ 4 · COMPARATIF ════ -->
+  <div id="pane-cmp" style="display:none">
+    <div class="card">
+      <h2 data-i18n="cp.h">La box, ou le téléphone que tu tiens ?</h2>
+      <p class="lead" data-i18n="cp.lead">C'est le message que porte l'appli. On compare chaque source à <b>sa propre limite</b> : la box à un niveau de référence (densité de puissance), le téléphone à une restriction de base (DAS local). L'écart est de plusieurs ordres de grandeur, et il ne va pas dans le sens que le public imagine. Le seul émetteur qui compte dans une pièce, c'est celui qu'on tient contre sa tête.</p>
+      <div class="eq">box : S = PIRE/(4π·d²), fraction = S / S<sub>lim</sub> &nbsp;&nbsp;|&nbsp;&nbsp; téléphone : fraction = DAS / DAS<sub>lim</sub> &nbsp;(2 W/kg, tête/tronc, 10 g)</div>
+      <div class="grid2">
+        <div>
+          <label data-i18n="cp.eirp">PIRE de la box (dBm)</label>
+          <input type="number" id="cp-eirp" value="20" step="1" oninput="cmp()">
+          <label><span data-i18n="cp.d">Distance à la box (m)</span></label>
+          <div class="rng"><input type="range" id="cp-d" min="-8" max="13" step="1" value="0" oninput="cmp()"><b id="cp-d-b"></b></div>
+          <label data-i18n="cp.sar">DAS du téléphone en émission (W/kg)</label>
+          <input type="number" id="cp-sar" value="0.7" step="0.1" oninput="cmp()">
+          <div class="metrics" id="cp-metrics"></div>
+        </div>
+        <div>
+          <canvas id="cv-cmp" width="600" height="230"></canvas>
+          <div class="cap" data-i18n="cp.cap">Fraction de la limite réglementaire applicable, échelle logarithmique ; la ligne rouge est la limite (fraction = 1)</div>
+          <p class="note" data-i18n="cp.note">Les valeurs « téléphone » sont des ordres de grandeur de notices constructeur, pas des mesures. Les deux familles ne sont pas commensurables au sens strict (niveau de référence contre restriction de base), et c'est précisément l'argument : seule une chaîne de calcul qui descend jusqu'au DAS permet de les mettre sur le même axe sans tricher.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ 5 · FAISABILITÉ ════ -->
+  <div id="pane-api" style="display:none">
+    <div class="card">
+      <h2 data-i18n="ap.h">Ce qu'un téléphone laisse réellement mesurer</h2>
+      <p class="lead" data-i18n="ap.lead">Avant d'écrire une ligne de Kotlin : l'inventaire de ce que les systèmes exposent. Le verrou décisif est qu'<b>aucune API navigateur ne donne le RSSI</b>. Cette page reste donc un calculateur pédagogique, et l'acquisition réelle impose une application <b>Android native</b>. iOS est fermé.</p>
+      <table id="ap-table"></table>
+      <h3 data-i18n="ap.block">Les trois verrous</h3>
+      <div class="eq" data-i18n="ap.b1"><b>1 · Le bridage du scan.</b> Depuis Android 9, <code>getScanResults()</code> est limité à 4 scans par 2 min en avant-plan (<i>scan throttling</i>). Impossible de faire du temps réel fluide sans que l'utilisateur désactive le bridage dans les options de développement. Le mode passif (<code>onCapabilitiesChanged</code> sur le réseau associé) donne un RSSI plus fréquent, mais seulement pour <b>la box à laquelle on est connecté</b>.</div>
+      <div class="eq" data-i18n="ap.b2"><b>2 · L'absence de puissance d'émission.</b> Android n'expose pas la puissance TX du téléphone. Or c'est le terme dominant de l'exposition réelle (onglet 4). Une appli ne peut donc mesurer que la source négligeable, et doit modéliser la source dominante. Retourner ça en argument pédagogique plutôt que le subir.</div>
+      <div class="eq" data-i18n="ap.b3"><b>3 · L'absence d'étalonnage.</b> Le RSSI n'est normalisé par aucune exigence de justesse absolue dans 802.11 ; chaque chipset a son offset, son pas de quantification et sa saturation. Sans étalonnage un point contre une sonde de référence, la borne du chipset reste à ±6 dB (onglet 2).</div>
+      <h3 data-i18n="ap.next">La suite, si la brique est jugée utile</h3>
+      <p class="lead" data-i18n="ap.next2">Le portage Android natif (Kotlin, <code>WifiManager</code> + <code>TelephonyCallback</code>), l'étalonnage un point contre une sonde large bande, et surtout le raccordement à la chaîne certifiée : l'intervalle de champ incident produit ici devient la condition aux limites d'un solveur à bornes garanties, qui le propage en <b>intervalle certifié sur le DAS local</b>. C'est ce dernier maillon qui distingue l'outil des applis de mesure existantes, qui s'arrêtent toutes au niveau de référence.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const ETA0=377, C0=3e8;
+function met(k,v,u,cls){return `<div class="metric ${cls||''}"><div class="k">${k}</div><div class="v">${v} <small>${u||''}</small></div></div>`;}
+// niveaux de référence ICNIRP 98 — identiques à antenne-securite.html
+function Elim(fMHz,w){ if(fMHz<400)return w?61:28; if(fMHz<2000)return (w?3:1.375)*Math.sqrt(fMHz); return w?137:61; }
+function Slim(fMHz,w){ if(fMHz<400)return w?10:2; if(fMHz<2000)return fMHz/(w?40:200); return w?50:10; }
+const fmt=(v,n)=>v.toLocaleString('fr-FR',{minimumFractionDigits:n,maximumFractionDigits:n});
+function sci(v){ if(v===0)return "0";
+  const e=Math.floor(Math.log10(Math.abs(v)));
+  if(e>=-1&&e<=2)return fmt(v,Math.max(0,2-e));          // 0,1 à 999 : décimal, plus lisible que ×10⁰
+  return (v/Math.pow(10,e)).toFixed(2)+"·10"+sup(e); }
+function sup(e){const M={'-':'⁻','0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹'};return String(e).split('').map(c=>M[c]).join('');}
+
+// ════ BANDES ════
+const BANDS=[
+ {id:'w24',f:2437,eirp:20,name:{fr:"Wi-Fi 2,4 GHz (canal 6)",en:"Wi-Fi 2.4 GHz (channel 6)"}},
+ {id:'w5', f:5500,eirp:23,name:{fr:"Wi-Fi 5 GHz (canal 100)",en:"Wi-Fi 5 GHz (channel 100)"}},
+ {id:'w6', f:6500,eirp:24,name:{fr:"Wi-Fi 6E — 6 GHz",en:"Wi-Fi 6E — 6 GHz"}},
+ {id:'bt', f:2450,eirp:4, name:{fr:"Bluetooth / BLE",en:"Bluetooth / BLE"}},
+ {id:'lte',f:2600,eirp:0, name:{fr:"LTE 2600 (RSRP)",en:"LTE 2600 (RSRP)"}}
+];
+const RSSI_PRESETS=[[-30,'rs.tres'],[-45,'rs.bon'],[-67,'rs.util'],[-80,'rs.faible'],[-90,'rs.limite']];
+
+// ════ BUDGET D'INCERTITUDE ════
+// lo/hi = écart, en dB, entre S_vraie et S_estimée depuis le RSSI
+const CONTRIB=[
+ {id:'chip',lo:-6,hi:6,  on:true, nom:{lo:-1.5,hi:1.5}, mit:'cal'},
+ {id:'gain',lo:-2,hi:6,  on:true, nom:{lo:-2,hi:2},     mit:'orient'},
+ {id:'body',lo:0, hi:15, on:true, nom:{lo:0,hi:3},      mit:'posed'},
+ {id:'pol', lo:0, hi:3,  on:true, nom:{lo:0,hi:1},      mit:'orient'},
+ {id:'fade',lo:-8,hi:8,  on:true, nom:{lo:-2,hi:2},     mit:'spatial'}
+];
+const RAW={chip:[-6,6],gain:[-2,6],body:[0,15],pol:[0,3],fade:[-8,8]};
+const MITS=[{id:'cal'},{id:'orient'},{id:'posed'},{id:'spatial'}];
+const mitOn={cal:false,orient:false,posed:false,spatial:false};
+
+function budget(){
+  let lo=0,hi=0,ctr=0,uv=0;
+  for(const c of CONTRIB){ if(!c.on)continue;
+    lo+=c.lo; hi+=c.hi;
+    ctr+=(c.lo+c.hi)/2;
+    const hw=(c.hi-c.lo)/2; uv+=hw*hw/3;      // loi rectangulaire : u = demi-largeur/√3
+  }
+  const uc=Math.sqrt(uv), U=2*uc;             // k=2
+  return {lo,hi,ctr,uc,U,rlo:ctr-U,rhi:ctr+U};
+}
+function applyMits(){
+  for(const c of CONTRIB){
+    const src = mitOn[c.mit] ? c.nom : {lo:RAW[c.id][0],hi:RAW[c.id][1]};
+    c.lo=src.lo; c.hi=src.hi;
+  }
+}
+function toggleMit(id){ mitOn[id]=!mitOn[id]; applyMits(); incTab(); }
+function incTab(){
+  let h=`<tr><th>${T('in.src')}</th><th>lo (dB)</th><th>hi (dB)</th><th>u (dB)</th><th>${T('in.act')}</th></tr>`;
+  for(const c of CONTRIB){
+    const hw=(c.hi-c.lo)/2, u=hw/Math.sqrt(3);
+    h+=`<tr><td>${T('c.'+c.id)}<div style="font-size:11.5px;color:var(--mut)">${T('cd.'+c.id)}</div></td>`+
+       `<td><input type="number" step="0.5" value="${c.lo}" oninput="setC('${c.id}','lo',this.value)"></td>`+
+       `<td><input type="number" step="0.5" value="${c.hi}" oninput="setC('${c.id}','hi',this.value)"></td>`+
+       `<td style="color:var(--mut)">${u.toFixed(1)}</td>`+
+       `<td><input type="checkbox" ${c.on?'checked':''} onchange="setC('${c.id}','on',this.checked)"></td></tr>`;
+  }
+  document.getElementById('in-table').innerHTML=h;
+  let m=''; for(const k of MITS) m+=`<label class="chk"><input type="checkbox" ${mitOn[k.id]?'checked':''} onchange="toggleMit('${k.id}')"> <span>${T('m.'+k.id)}</span></label>`;
+  document.getElementById('in-mits').innerHTML=m;
+  const b=budget();
+  document.getElementById('in-metrics').innerHTML=
+    met(T('in.wc'),(b.hi-b.lo).toFixed(0),"dB",'bad')+
+    met(T('in.k2'),(2*b.U).toFixed(0),"dB",'good')+
+    met(T('in.fac'),"×"+Math.pow(10,(b.hi-b.lo)/20).toFixed(0),"(E)")+
+    met(T('in.ctr'),(b.ctr>=0?'+':'')+b.ctr.toFixed(1),"dB");
+  mes();
+}
+function setC(id,k,v){ const c=CONTRIB.find(x=>x.id===id); c[k]= k==='on'?v:(parseFloat(v)||0); if(k!=='on')incTab(); else {incTab();} }
+
+// ════ 1 · RSSI → CHAMP ════
+function chain(rssi,fMHz,GdBi){
+  const Pr=Math.pow(10,(rssi-30)/10);                    // W
+  const lam=C0/(fMHz*1e6);
+  const Aeff=Math.pow(10,GdBi/10)*lam*lam/(4*Math.PI);   // m²
+  const S=Pr/Aeff;
+  return {Pr,lam,Aeff,S,E:Math.sqrt(ETA0*S)};
+}
+function bandSel(){let h='';for(const b of BANDS)h+=`<option value="${b.id}">${b.name[LANG]}</option>`;
+  const el=document.getElementById('me-band');const cur=el.value;el.innerHTML=h;el.value=cur||'w24';}
+function presets(){let h='';for(const p of RSSI_PRESETS)h+=`<span class="pill" onclick="setRssi(${p[0]})">${p[0]} dBm · ${T(p[1])}</span>`;
+  document.getElementById('me-presets').innerHTML=h;}
+function setRssi(v){document.getElementById('me-rssi').value=v;mes();}
+function mes(){
+  const b=BANDS.find(x=>x.id===document.getElementById('me-band').value)||BANDS[0];
+  const rssi=parseFloat(document.getElementById('me-rssi').value);
+  const G=parseFloat(document.getElementById('me-gain').value)||0;
+  const w=+document.getElementById('me-pop').value;
+  document.getElementById('me-rssi-b').textContent=rssi+" dBm";
+  const r=chain(rssi,b.f,G), bu=budget(), El=Elim(b.f,w), Sl=Slim(b.f,w);
+  const Elo=r.E*Math.pow(10,bu.lo/20), Ehi=r.E*Math.pow(10,bu.hi/20);
+  const Klo=r.E*Math.pow(10,bu.rlo/20), Khi=r.E*Math.pow(10,bu.rhi/20);
+  const ok=Ehi<El;
+  document.getElementById('me-metrics').innerHTML=
+    met("P_r",sci(r.Pr*1e3),"mW")+
+    met("S",sci(r.S*1e3),"mW/m²")+
+    met("E",fmt(r.E,3),"V/m",'good')+
+    met(T('me.ratio'),(100*r.E/El).toFixed(2),"% E_lim")+
+    met(T('me.verdict'),ok?T('me.ok'):T('me.und'),"",ok?'good':'bad');
+  document.getElementById('me-table').innerHTML=
+    `<tr><th>${T('me.q')}</th><th>${T('me.pt')}</th><th style="color:var(--acc2)">${T('me.wc')}</th><th style="color:var(--acc)">${T('me.k2')}</th><th>${T('me.lim')}</th></tr>`+
+    `<tr><td>E (V/m)</td><td>${fmt(r.E,3)}</td><td>${fmt(Elo,3)} – ${fmt(Ehi,2)}</td><td>${fmt(Klo,3)} – ${fmt(Khi,2)}</td><td>${El.toFixed(0)}</td></tr>`+
+    `<tr><td>S (mW/m²)</td><td>${sci(r.S*1e3)}</td><td>${sci(Elo*Elo/ETA0*1e3)} – ${sci(Ehi*Ehi/ETA0*1e3)}</td><td>${sci(Klo*Klo/ETA0*1e3)} – ${sci(Khi*Khi/ETA0*1e3)}</td><td>${(Sl*1e3).toFixed(0)}</td></tr>`+
+    `<tr><td>${T('me.fr')}</td><td>${sci(r.S/Sl)}</td><td>${sci(Elo*Elo/ETA0/Sl)} – ${sci(Ehi*Ehi/ETA0/Sl)}</td><td>${sci(Klo*Klo/ETA0/Sl)} – ${sci(Khi*Khi/ETA0/Sl)}</td><td>1</td></tr>`+
+    `<tr><td>λ (cm) · A_eff (cm²)</td><td colspan="4" style="text-align:left;color:var(--mut)">${(r.lam*100).toFixed(1)} cm · ${(r.Aeff*1e4).toFixed(1)} cm²</td></tr>`;
+  document.getElementById('me-verdict').innerHTML = ok
+    ? `<b class="yes">✓ ${T('me.vok')}</b> ${T('me.vok2').replace('%1',fmt(Ehi,2)).replace('%2',El.toFixed(0)).replace('%3',(El/Ehi).toFixed(0))}`
+    : `<b class="no">✗ ${T('me.vund')}</b> ${T('me.vund2')}`;
+  drawScale(r.E,Elo,Ehi,Klo,Khi,El);
+}
+function drawScale(E,Elo,Ehi,Klo,Khi,El){
+  const cv=document.getElementById('cv-scale'),x=cv.getContext('2d');x.clearRect(0,0,cv.width,cv.height);
+  const W=cv.width,H=cv.height,mL=16,mR=16,pw=W-mL-mR;
+  const E0=1e-3,E1=300,L0=Math.log10(E0),L1=Math.log10(E1);
+  const PX=v=>mL+(Math.log10(Math.min(Math.max(v,E0),E1))-L0)/(L1-L0)*pw;
+  // graduations
+  x.strokeStyle="#2d3742";x.lineWidth=1;x.fillStyle="#8b97a3";x.font="10px sans-serif";x.textAlign="center";
+  for(let d=-3;d<=2;d++){const px=PX(Math.pow(10,d));x.beginPath();x.moveTo(px,24);x.lineTo(px,H-22);x.stroke();
+    x.fillText(d<0?"10"+sup(d):Math.pow(10,d).toFixed(0),px,H-8);}
+  x.fillText("V/m",W-8,H-8);
+  // bande garantie
+  const bar=(y,h,a,b,fill,stroke,lab)=>{
+    const x0=PX(a),x1=Math.max(PX(b),PX(a)+2);
+    x.fillStyle=fill;x.fillRect(x0,y,x1-x0,h);
+    x.strokeStyle=stroke;x.lineWidth=1.3;x.strokeRect(x0,y,x1-x0,h);
+    x.fillStyle=stroke;x.font="10px sans-serif";x.textAlign="left";x.fillText(lab,mL,y-3);
+  };
+  bar(38,30,Elo,Ehi,"rgba(224,136,75,0.22)","#e0884b",T('me.wc')+" : "+fmt(Elo,3)+" – "+fmt(Ehi,2)+" V/m");
+  bar(92,30,Klo,Khi,"rgba(77,182,164,0.22)","#4db6a4",T('me.k2')+" : "+fmt(Klo,3)+" – "+fmt(Khi,2)+" V/m");
+  // estimation ponctuelle
+  x.strokeStyle="#e6edf3";x.lineWidth=2;x.beginPath();x.moveTo(PX(E),34);x.lineTo(PX(E),126);x.stroke();
+  x.fillStyle="#e6edf3";x.textAlign="center";x.font="10px sans-serif";x.fillText(fmt(E,3),PX(E),H-30);
+  // limite ICNIRP
+  const pl=PX(El);
+  x.strokeStyle="#e05a5a";x.lineWidth=2;x.setLineDash([5,3]);x.beginPath();x.moveTo(pl,24);x.lineTo(pl,H-22);x.stroke();x.setLineDash([]);
+  x.fillStyle="#e05a5a";x.textAlign="right";x.font="11px sans-serif";x.fillText("ICNIRP "+El.toFixed(0)+" V/m",pl-4,18);
+  x.textAlign="left";x.fillStyle="#8b97a3";x.font="10px sans-serif";x.fillText(T('me.pt'),mL,H-30);
+}
+
+// ════ 3 · RAPPORT CYCLIQUE ════
+const DUTY_PRESETS=[[-20,'dp.idle'],[-13,'dp.web'],[-5,'dp.hd'],[0,'dp.sat']];
+function dutyPresets(){let h='';for(const p of DUTY_PRESETS)h+=`<span class="pill" onclick="setDuty(${p[0]})">${T(p[1])}</span>`;
+  document.getElementById('du-presets').innerHTML=h;}
+function setDuty(v){document.getElementById('du-duty').value=v;duty();}
+function duty(){
+  const ld=parseFloat(document.getElementById('du-duty').value)/10, d=Math.pow(10,ld); // curseur en dixièmes de décade : δ de 10⁻³ à 1
+  const b=BANDS.find(x=>x.id===document.getElementById('me-band').value)||BANDS[0];
+  const rssi=parseFloat(document.getElementById('me-rssi').value);
+  const G=parseFloat(document.getElementById('me-gain').value)||0, w=+document.getElementById('me-pop').value;
+  const r=chain(rssi,b.f,G), El=Elim(b.f,w);
+  const Emoy=r.E*Math.sqrt(d);
+  document.getElementById('du-duty-b').textContent=(d*100<1?(d*100).toFixed(2):(d*100).toFixed(0))+" %";
+  document.getElementById('du-metrics').innerHTML=
+    met(T('du.epeak'),fmt(r.E,3),"V/m")+
+    met(T('du.eavg'),fmt(Emoy,4),"V/m",'good')+
+    met(T('du.gain'),(-10*Math.log10(d)).toFixed(0),"dB")+
+    met(T('du.ratio'),(100*Emoy/El).toFixed(3),"% E_lim");
+  drawDuty(d);
+}
+function drawDuty(d){
+  const cv=document.getElementById('cv-duty'),x=cv.getContext('2d');x.clearRect(0,0,cv.width,cv.height);
+  const W=cv.width,H=cv.height,mL=34,mR=12,mT=14,mB=26,pw=W-mL-mR,ph=H-mT-mB;
+  const Tms=500, per=100;
+  const PX=t=>mL+t/Tms*pw, PY=v=>mT+ph*(1-v/1.15);
+  // axes
+  x.strokeStyle="#2d3742";x.lineWidth=1;x.strokeRect(mL,mT,pw,ph);
+  x.fillStyle="#8b97a3";x.font="10px sans-serif";x.textAlign="right";
+  x.fillText("1",mL-4,PY(1)+3);x.fillText("0",mL-4,PY(0)+3);
+  x.textAlign="center";for(let t=0;t<=Tms;t+=100)x.fillText(t+" ms",PX(t),H-8);
+  // impulsions
+  const wOn=Math.max(per*d,0.4);
+  x.fillStyle="rgba(224,136,75,0.55)";x.strokeStyle="#e0884b";x.lineWidth=1;
+  for(let t0=0;t0<Tms;t0+=per){const x0=PX(t0),x1=PX(Math.min(t0+wOn,Tms));
+    x.fillRect(x0,PY(1),Math.max(x1-x0,1.2),PY(0)-PY(1));}
+  // moyenne
+  x.strokeStyle="#4db6a4";x.lineWidth=2;x.setLineDash([6,4]);x.beginPath();x.moveTo(mL,PY(d));x.lineTo(mL+pw,PY(d));x.stroke();x.setLineDash([]);
+  x.fillStyle="#4db6a4";x.textAlign="left";x.font="11px sans-serif";
+  x.fillText(T('du.mean')+" = δ = "+(d*100<1?(d*100).toFixed(2):(d*100).toFixed(0))+" %",mL+6,PY(d)-5);
+  x.fillStyle="#8b97a3";x.font="10px sans-serif";x.fillText("S / S_crête",mL+4,mT+11);
+}
+
+// ════ 4 · COMPARATIF ════
+function cmp(){
+  const eirp=parseFloat(document.getElementById('cp-eirp').value)||20;
+  const ld=parseFloat(document.getElementById('cp-d').value)/10, d=Math.pow(10,ld); // curseur en dixièmes de décade : 0,16 m → 20 m
+  const sar=parseFloat(document.getElementById('cp-sar').value)||0.7;
+  document.getElementById('cp-d-b').textContent=(d<1?fmt(d,2):fmt(d,1))+" m";
+  const P=Math.pow(10,(eirp-30)/10);                 // W
+  const Sbox=P/(4*Math.PI*d*d), fBox=Sbox/Slim(2437,0);
+  const Ebox=Math.sqrt(ETA0*Sbox);
+  document.getElementById('cp-metrics').innerHTML=
+    met(T('cp.sbox'),sci(Sbox*1e3),"mW/m²")+
+    met(T('cp.ebox'),fmt(Ebox,2),"V/m")+
+    met(T('cp.fbox'),sci(fBox),"")+
+    met(T('cp.rap'),"×"+Math.round(sar/2/fBox),"",'bad');
+  const SC=[
+    {l:T('cp.s1').replace('%1',d<1?fmt(d,2):fmt(d,1)),v:fBox,c:'#4db6a4'},
+    {l:T('cp.s2'),v:P/(4*Math.PI*9)/Slim(2437,0),c:'#4db6a4'},
+    {l:T('cp.s3'),v:Math.pow(1.0,2)/(61*61),c:'#8b97a3'},
+    {l:T('cp.s4'),v:sar/2,c:'#e0884b'},
+    {l:T('cp.s5'),v:1.2/2,c:'#e0884b'}
+  ];
+  drawCmp(SC);
+}
+function drawCmp(SC){
+  const cv=document.getElementById('cv-cmp'),x=cv.getContext('2d');x.clearRect(0,0,cv.width,cv.height);
+  const W=cv.width,H=cv.height,mL=200,mR=44,mT=14,mB=26,pw=W-mL-mR;
+  const F0=1e-6,F1=3,L0=Math.log10(F0),L1=Math.log10(F1);
+  const PX=v=>mL+(Math.log10(Math.min(Math.max(v,F0),F1))-L0)/(L1-L0)*pw;
+  const bh=Math.floor((H-mT-mB)/SC.length)-8;
+  x.strokeStyle="#2d3742";x.lineWidth=1;x.fillStyle="#8b97a3";x.font="10px sans-serif";x.textAlign="center";
+  for(let e=-6;e<=0;e++){const px=PX(Math.pow(10,e));x.beginPath();x.moveTo(px,mT);x.lineTo(px,H-mB);x.stroke();
+    x.fillText(e===0?"1":"10"+sup(e),px,H-8);}
+  x.fillText(T('cp.axis'),mL+pw/2,H-1+0);
+  SC.forEach((s,i)=>{
+    const y=mT+i*(bh+8), x0=PX(F0), x1=PX(s.v);
+    x.fillStyle=s.c;x.globalAlpha=0.75;x.fillRect(x0,y,Math.max(x1-x0,2),bh);x.globalAlpha=1;
+    x.fillStyle="#e6edf3";x.font="11px sans-serif";x.textAlign="right";x.fillText(s.l,mL-8,y+bh/2+4);
+    // étiquette dans la barre si elle déborderait sur la ligne de limite
+    const inside=x1+48>PX(1);
+    x.fillStyle=inside?"#0f1419":s.c;x.textAlign=inside?"right":"left";x.font="10px sans-serif";
+    x.fillText(sci(s.v),inside?x1-5:x1+5,y+bh/2+4);
+  });
+  const pl=PX(1);
+  x.strokeStyle="#e05a5a";x.lineWidth=2;x.setLineDash([5,3]);x.beginPath();x.moveTo(pl,mT-6);x.lineTo(pl,H-mB);x.stroke();x.setLineDash([]);
+  x.fillStyle="#e05a5a";x.textAlign="center";x.font="10px sans-serif";x.fillText(T('cp.lim'),pl,mT-9);
+}
+
+// ════ 5 · FAISABILITÉ ════
+const APIS=[
+ ['ap.wifi','ap.and1','yes','ap.ios1','no'],
+ ['ap.scan','ap.and2','part','ap.ios2','no'],
+ ['ap.rtt','ap.and3','part','ap.ios3','no'],
+ ['ap.cell','ap.and4','yes','ap.ios4','no'],
+ ['ap.tx','ap.and5','no','ap.ios5','no'],
+ ['ap.mag','ap.and6','part','ap.ios6','part'],
+ ['ap.web','ap.and7','no','ap.ios7','no']
+];
+function apiTab(){
+  let h=`<tr><th>${T('ap.q')}</th><th style="text-align:left">Android</th><th style="text-align:left">iOS</th></tr>`;
+  for(const r of APIS)
+    h+=`<tr><td>${T(r[0])}</td><td style="text-align:left" class="${r[2]}">${T(r[1])}</td><td style="text-align:left" class="${r[4]}">${T(r[3])}</td></tr>`;
+  document.getElementById('ap-table').innerHTML=h;
+}
+
+// ════ ONGLETS ════
+function showTab(t){['mes','inc','duty','cmp','api'].forEach(p=>{document.getElementById('pane-'+p).style.display=p===t?'block':'none';document.getElementById('tab-'+p).classList.toggle('on',p===t);});
+  if(t==='mes')mes(); if(t==='inc')incTab(); if(t==='duty')duty(); if(t==='cmp')cmp(); if(t==='api')apiTab();}
+
+// ════ I18N ════
+const I18N={
+ title:{fr:"Champ RF mesuré au smartphone",en:"RF field measured with a smartphone"},
+ sub:{fr:"RSSI → densité de puissance → champ E, encadré, comparé à l'ICNIRP",en:"RSSI → power density → E field, bracketed, compared to ICNIRP"},
+ 't.mes':{fr:"1 · Du RSSI au champ",en:"1 · From RSSI to field"},'t.inc':{fr:"2 · Budget d'incertitude",en:"2 · Uncertainty budget"},'t.duty':{fr:"3 · Rapport cyclique",en:"3 · Duty cycle"},'t.cmp':{fr:"4 · La box ou le téléphone ?",en:"4 · The router or the phone?"},'t.api':{fr:"5 · Faisabilité (API)",en:"5 · Feasibility (APIs)"},
+ // 1
+ 'me.h':{fr:"Du RSSI au champ électrique",en:"From RSSI to electric field"},
+ 'me.lead':{fr:"Un téléphone ne mesure pas E. Il mesure une <b>puissance reçue</b> (RSSI, en dBm) par une antenne dont le gain est inconnu. On remonte au champ incident par la <b>surface équivalente</b> de cette antenne, ce qui n'a de sens qu'en <b>champ lointain</b> et pour une <b>onde plane</b>. Le résultat honnête n'est pas un nombre, c'est l'<b>intervalle</b> tracé plus bas.",en:"A phone does not measure E. It measures a <b>received power</b> (RSSI, in dBm) through an antenna whose gain is unknown. We go back to the incident field via that antenna's <b>effective aperture</b>, which only makes sense in the <b>far field</b> and for a <b>plane wave</b>. The honest result is not a number, it is the <b>interval</b> drawn below."},
+ 'me.band':{fr:"Bande",en:"Band"},'me.rssi':{fr:"RSSI mesuré (dBm)",en:"Measured RSSI (dBm)"},'me.gain':{fr:"Gain d'antenne supposé du téléphone (dBi)",en:"Assumed phone antenna gain (dBi)"},
+ 'me.pop':{fr:"Population",en:"Population"},'me.public':{fr:"Public",en:"General public"},'me.worker':{fr:"Travailleurs",en:"Workers"},
+ 'me.ratio':{fr:"E / E_lim",en:"E / E_lim"},'me.verdict':{fr:"Verdict",en:"Verdict"},'me.ok':{fr:"✓ conforme",en:"✓ compliant"},'me.und':{fr:"indéterminé",en:"undetermined"},
+ 'me.cap':{fr:"Échelle logarithmique du champ E : estimation ponctuelle (trait blanc), encadrement garanti (orange), incertitude élargie k=2 (vert), niveau de référence ICNIRP (rouge)",en:"Logarithmic E-field scale: point estimate (white line), guaranteed bracket (orange), expanded uncertainty k=2 (green), ICNIRP reference level (red)"},
+ 'me.note':{fr:"Les largeurs des deux intervalles viennent de l'onglet <b>Budget d'incertitude</b>. L'encadrement garanti est l'arithmétique d'intervalles sur les dB (majorant rigoureux sous les hypothèses saisies) ; l'intervalle k=2 est la convention métrologique (GUM), plus étroit mais seulement probabiliste.",en:"Both interval widths come from the <b>Uncertainty budget</b> tab. The guaranteed bracket is interval arithmetic on the dB (a rigorous bound under the stated hypotheses); the k=2 interval is the metrological convention (GUM), narrower but only probabilistic."},
+ 'me.q':{fr:"Grandeur",en:"Quantity"},'me.pt':{fr:"Estimation",en:"Estimate"},'me.wc':{fr:"Encadrement garanti",en:"Guaranteed bracket"},'me.k2':{fr:"Intervalle k=2",en:"k=2 interval"},'me.lim':{fr:"Limite",en:"Limit"},'me.fr':{fr:"Fraction de la limite",en:"Fraction of the limit"},
+ 'me.vok':{fr:"Conformité garantie.",en:"Guaranteed compliance."},
+ 'me.vok2':{fr:"Même la <b>borne haute</b> de l'encadrement (%1 V/m) reste sous le niveau de référence (%2 V/m), avec une marge d'un facteur %3. La conclusion ne dépend donc d'<i>aucune</i> hypothèse optimiste sur l'étalonnage, l'orientation ou le masquage : c'est une conclusion robuste, du même type que celles produites par la chaîne certifiée.",en:"Even the <b>upper bound</b> of the bracket (%1 V/m) stays below the reference level (%2 V/m), by a factor of %3. The conclusion therefore rests on <i>no</i> optimistic assumption about calibration, orientation or shadowing: it is a robust conclusion, of the same kind as those produced by the certified chain."},
+ 'me.vund':{fr:"Conclusion indéterminée.",en:"Undetermined conclusion."},
+ 'me.vund2':{fr:"La borne haute dépasse le niveau de référence : la mesure au téléphone <b>ne permet pas de conclure</b>. Il faut soit resserrer le budget (onglet 2), soit passer à une sonde étalonnée. Annoncer un chiffre unique ici serait précisément la faute que cet outil cherche à rendre visible.",en:"The upper bound exceeds the reference level: the phone measurement <b>cannot conclude</b>. Either tighten the budget (tab 2), or move to a calibrated probe. Reporting a single number here would be exactly the mistake this tool aims to expose."},
+ 'rs.tres':{fr:"collé à la box",en:"right at the router"},'rs.bon':{fr:"même pièce",en:"same room"},'rs.util':{fr:"pièce voisine",en:"next room"},'rs.faible':{fr:"à travers 2 murs",en:"through 2 walls"},'rs.limite':{fr:"limite de portée",en:"edge of range"},
+ // 2
+ 'in.h':{fr:"Budget d'incertitude : pourquoi un chiffre unique serait une imposture",en:"Uncertainty budget: why a single number would be a sham"},
+ 'in.lead':{fr:"Chaque ligne est un écart, en dB, entre la densité de puissance <b>vraie</b> et celle qu'on estime depuis le RSSI. Les bornes sont <b>asymétriques</b> quand le biais a un sens physique connu : un masquage par la main ne peut que faire <i>sous-estimer</i> le champ, donc il pousse la borne haute vers le haut. Les valeurs par défaut sont des ordres de grandeur de la littérature, à remplacer par les tiens dès qu'un téléphone est caractérisé.",en:"Each row is a deviation, in dB, between the <b>true</b> power density and the one estimated from RSSI. Bounds are <b>asymmetric</b> when the bias has a known physical sign: hand shadowing can only make us <i>under</i>-estimate the field, so it pushes the upper bound up. Defaults are literature orders of magnitude, to be replaced by yours once a phone is characterised."},
+ 'in.src':{fr:"Source d'incertitude",en:"Uncertainty source"},'in.act':{fr:"Actif",en:"On"},'in.mit':{fr:"Parades de mesure",en:"Measurement mitigations"},
+ 'in.wc':{fr:"Étalement garanti",en:"Guaranteed spread"},'in.k2':{fr:"Étalement k=2",en:"k=2 spread"},'in.fac':{fr:"Facteur sur E",en:"Factor on E"},'in.ctr':{fr:"Biais central",en:"Central bias"},
+ 'c.chip':{fr:"Justesse du chipset",en:"Chipset trueness"},'cd.chip':{fr:"aucune exigence de justesse absolue dans 802.11 ; offset et quantification propres à chaque puce",en:"no absolute trueness requirement in 802.11; each chip has its own offset and quantisation"},
+ 'c.gain':{fr:"Gain d'antenne inconnu",en:"Unknown antenna gain"},'cd.gain':{fr:"on suppose 0 dBi ; le gain réel dans la direction de la box va de −6 à +2 dBi",en:"we assume 0 dBi; the real gain toward the router runs from −6 to +2 dBi"},
+ 'c.body':{fr:"Masquage corps / main",en:"Body / hand shadowing"},'cd.body':{fr:"biais de signe connu : atténue toujours, donc fait sous-estimer le champ",en:"bias of known sign: always attenuates, hence under-estimates the field"},
+ 'c.pol':{fr:"Désadaptation de polarisation",en:"Polarisation mismatch"},'cd.pol':{fr:"orientation quelconque du téléphone vis-à-vis de l'onde incidente",en:"arbitrary phone orientation with respect to the incident wave"},
+ 'c.fade':{fr:"Évanouissement multitrajets",en:"Multipath fading"},'cd.fade':{fr:"±8 dB sur une demi-longueur d'onde, soit 6 cm à 2,4 GHz",en:"±8 dB over half a wavelength, i.e. 6 cm at 2.4 GHz"},
+ 'm.cal':{fr:"Étalonnage un point contre une sonde de référence",en:"One-point calibration against a reference probe"},
+ 'm.orient':{fr:"Moyenne sur 3 orientations orthogonales",en:"Average over 3 orthogonal orientations"},
+ 'm.posed':{fr:"Téléphone posé, hors main et hors corps",en:"Phone laid down, off hand and off body"},
+ 'm.spatial':{fr:"Moyennage spatial (≥ 20 positions sur λ/2)",en:"Spatial averaging (≥ 20 positions over λ/2)"},
+ 'in.mitnote':{fr:"Chaque parade réécrit les bornes de la ligne correspondante. Décoche tout pour retrouver le cas « téléphone en main, une seule position, aucun étalonnage », qui est le cas d'usage réel d'une appli grand public.",en:"Each mitigation rewrites the bounds of its row. Uncheck everything to recover the \"phone in hand, one position, no calibration\" case, which is the real use case of a consumer app."},
+ 'in.note':{fr:"Sans parade, l'étalement dépasse 50 dB en puissance, soit un facteur ~300 sur E. C'est là que se joue la différence entre un jouet et un instrument : les parades ne suppriment pas l'incertitude, elles la ramènent à un niveau où la comparaison réglementaire garde un sens.",en:"With no mitigation the spread exceeds 50 dB in power, a factor of ~300 on E. This is where the difference between a toy and an instrument is decided: mitigations do not remove uncertainty, they bring it back to a level where the regulatory comparison still means something."},
+ // 3
+ 'du.h':{fr:"Rapport cyclique : le RSSI mesure une crête, la réglementation moyenne",en:"Duty cycle: RSSI measures a peak, the regulation averages"},
+ 'du.lead':{fr:"Le RSSI est lu <b>pendant</b> une trame, presque toujours une <b>balise</b> (beacon) émise toutes les ~100 ms pendant ~1 ms. Une box au repos n'émet donc que ~1 % du temps. Or l'ICNIRP compare une <b>moyenne</b> sur 6 min (1998) ou 30 min (2020, corps entier). L'estimation issue du RSSI est une <b>crête</b> : elle majore la moyenne, quel que soit le trafic.",en:"RSSI is read <b>during</b> a frame, almost always a <b>beacon</b> sent every ~100 ms for ~1 ms. An idle router therefore transmits ~1 % of the time. But ICNIRP compares an <b>average</b> over 6 min (1998) or 30 min (2020, whole body). The RSSI-derived estimate is a <b>peak</b>: it bounds the average, whatever the traffic."},
+ 'du.duty':{fr:"Rapport cyclique δ (%)",en:"Duty cycle δ (%)"},
+ 'du.epeak':{fr:"E crête",en:"Peak E"},'du.eavg':{fr:"E moyenné",en:"Averaged E"},'du.gain':{fr:"Écart crête/moyenne",en:"Peak-to-average gap"},'du.ratio':{fr:"E_moy / E_lim",en:"E_avg / E_lim"},'du.mean':{fr:"moyenne réglementaire",en:"regulatory average"},
+ 'du.cap':{fr:"Densité de puissance normalisée sur 500 ms : impulsions à période 100 ms, largeur δ·100 ms ; le trait vert est la moyenne réglementaire",en:"Normalised power density over 500 ms: pulses with 100 ms period, width δ·100 ms; the green line is the regulatory average"},
+ 'du.note2':{fr:"Le curseur est logarithmique (de 0,1 % à 100 %). Il reprend le RSSI et la bande de l'onglet 1.",en:"The slider is logarithmic (0.1 % to 100 %). It reuses the RSSI and band from tab 1."},
+ 'du.note':{fr:"Une appli ne peut pas mesurer δ directement : il faudrait compter les trames, ce que l'API Wi-Fi d'Android n'expose pas. Deux issues honnêtes : (1) annoncer la crête comme <b>majorant</b>, ce qui reste rigoureux et suffit tant qu'on est loin de la limite ; (2) estimer δ par le débit observé, ce qui n'est plus garanti. La première est la seule défendable dans un cadre normatif.",en:"An app cannot measure δ directly: it would need to count frames, which Android's Wi-Fi API does not expose. Two honest ways out: (1) report the peak as an <b>upper bound</b>, which stays rigorous and suffices as long as we are far from the limit; (2) estimate δ from observed throughput, which is no longer guaranteed. The first is the only defensible one in a normative setting."},
+ 'dp.idle':{fr:"box au repos (balises seules) ≈ 1 %",en:"idle router (beacons only) ≈ 1 %"},'dp.web':{fr:"navigation ≈ 5 %",en:"browsing ≈ 5 %"},'dp.hd':{fr:"streaming HD ≈ 30 %",en:"HD streaming ≈ 30 %"},'dp.sat':{fr:"lien saturé = 100 %",en:"saturated link = 100 %"},
+ // 4
+ 'cp.h':{fr:"La box, ou le téléphone que tu tiens ?",en:"The router, or the phone in your hand?"},
+ 'cp.lead':{fr:"C'est le message que porte l'appli. On compare chaque source à <b>sa propre limite</b> : la box à un niveau de référence (densité de puissance), le téléphone à une restriction de base (DAS local). L'écart est de plusieurs ordres de grandeur, et il ne va pas dans le sens que le public imagine. Le seul émetteur qui compte dans une pièce, c'est celui qu'on tient contre sa tête.",en:"This is the app's message. Each source is compared to <b>its own limit</b>: the router to a reference level (power density), the phone to a basic restriction (local SAR). The gap spans several orders of magnitude, and it does not go the way the public imagines. The only transmitter that matters in a room is the one held against your head."},
+ 'cp.eirp':{fr:"PIRE de la box (dBm)",en:"Router EIRP (dBm)"},'cp.d':{fr:"Distance à la box (m)",en:"Distance to the router (m)"},'cp.sar':{fr:"DAS du téléphone en émission (W/kg)",en:"Phone SAR when transmitting (W/kg)"},
+ 'cp.sbox':{fr:"S de la box",en:"Router S"},'cp.ebox':{fr:"E de la box",en:"Router E"},'cp.fbox':{fr:"Fraction de la limite",en:"Fraction of the limit"},'cp.rap':{fr:"Téléphone / box",en:"Phone / router"},
+ 'cp.s1':{fr:"Box Wi-Fi à %1 m",en:"Wi-Fi router at %1 m"},'cp.s2':{fr:"Box Wi-Fi à 3 m",en:"Wi-Fi router at 3 m"},'cp.s3':{fr:"Station de base à 50 m (1 V/m)",en:"Base station at 50 m (1 V/m)"},'cp.s4':{fr:"Téléphone en appel (DAS tête)",en:"Phone on a call (head SAR)"},'cp.s5':{fr:"Partage de connexion en poche",en:"Hotspot mode in a pocket"},
+ 'cp.axis':{fr:"fraction de la limite applicable",en:"fraction of the applicable limit"},'cp.lim':{fr:"limite",en:"limit"},
+ 'cp.cap':{fr:"Fraction de la limite réglementaire applicable, échelle logarithmique ; la ligne rouge est la limite (fraction = 1)",en:"Fraction of the applicable regulatory limit, logarithmic scale; the red line is the limit (fraction = 1)"},
+ 'cp.note':{fr:"Les valeurs « téléphone » sont des ordres de grandeur de notices constructeur, pas des mesures. Les deux familles ne sont pas commensurables au sens strict (niveau de référence contre restriction de base), et c'est précisément l'argument : seule une chaîne de calcul qui descend jusqu'au DAS permet de les mettre sur le même axe sans tricher.",en:"The \"phone\" values are orders of magnitude from manufacturer datasheets, not measurements. The two families are not strictly commensurable (reference level versus basic restriction), and that is exactly the argument: only a computational chain going all the way down to SAR can put them on the same axis without cheating."},
+ // 5
+ 'ap.h':{fr:"Ce qu'un téléphone laisse réellement mesurer",en:"What a phone actually lets you measure"},
+ 'ap.lead':{fr:"Avant d'écrire une ligne de Kotlin : l'inventaire de ce que les systèmes exposent. Le verrou décisif est qu'<b>aucune API navigateur ne donne le RSSI</b>. Cette page reste donc un calculateur pédagogique, et l'acquisition réelle impose une application <b>Android native</b>. iOS est fermé.",en:"Before writing a line of Kotlin: an inventory of what the platforms expose. The decisive blocker is that <b>no browser API gives RSSI</b>. This page therefore stays a teaching calculator, and real acquisition requires a <b>native Android</b> app. iOS is closed."},
+ 'ap.q':{fr:"Grandeur visée",en:"Target quantity"},
+ 'ap.wifi':{fr:"RSSI du réseau associé",en:"RSSI of the associated network"},'ap.and1':{fr:"✓ WifiManager.getConnectionInfo().rssi — quelques Hz",en:"✓ WifiManager.getConnectionInfo().rssi — a few Hz"},'ap.ios1':{fr:"✗ aucune API publique",en:"✗ no public API"},
+ 'ap.scan':{fr:"RSSI de toutes les box visibles",en:"RSSI of every visible router"},'ap.and2':{fr:"~ getScanResults() — bridé à 4 scans / 2 min",en:"~ getScanResults() — throttled to 4 scans / 2 min"},'ap.ios2':{fr:"✗ scan interdit depuis iOS 9",en:"✗ scanning forbidden since iOS 9"},
+ 'ap.rtt':{fr:"Distance à la box",en:"Distance to the router"},'ap.and3':{fr:"~ WifiRttManager (802.11mc) — ~1 m, si la box le gère",en:"~ WifiRttManager (802.11mc) — ~1 m, if the router supports it"},'ap.ios3':{fr:"✗ non exposé",en:"✗ not exposed"},
+ 'ap.cell':{fr:"Niveau reçu du réseau mobile",en:"Mobile network received level"},'ap.and4':{fr:"✓ TelephonyCallback → RSRP (LTE), SS-RSRP (5G NR)",en:"✓ TelephonyCallback → RSRP (LTE), SS-RSRP (5G NR)"},'ap.ios4':{fr:"✗ API privée uniquement",en:"✗ private API only"},
+ 'ap.tx':{fr:"Puissance d'émission du téléphone",en:"Phone transmit power"},'ap.and5':{fr:"✗ jamais exposée — le terme dominant est invisible",en:"✗ never exposed — the dominant term is invisible"},'ap.ios5':{fr:"✗ jamais exposée",en:"✗ never exposed"},
+ 'ap.mag':{fr:"Champ magnétique basse fréquence",en:"Low-frequency magnetic field"},'ap.and6':{fr:"~ magnétomètre ~100 Hz : statique oui, 50 Hz replié par le filtre",en:"~ magnetometer ~100 Hz: static yes, 50 Hz folded by the filter"},'ap.ios6':{fr:"~ CMMagnetometer, même limite",en:"~ CMMagnetometer, same limit"},
+ 'ap.web':{fr:"Accès depuis une page web",en:"Access from a web page"},'ap.and7':{fr:"✗ aucune API navigateur ne donne le RSSI",en:"✗ no browser API gives RSSI"},'ap.ios7':{fr:"✗ idem",en:"✗ same"},
+ 'ap.block':{fr:"Les trois verrous",en:"The three blockers"},
+ 'ap.b1':{fr:"<b>1 · Le bridage du scan.</b> Depuis Android 9, <code>getScanResults()</code> est limité à 4 scans par 2 min en avant-plan (<i>scan throttling</i>). Impossible de faire du temps réel fluide sans que l'utilisateur désactive le bridage dans les options de développement. Le mode passif (<code>onCapabilitiesChanged</code> sur le réseau associé) donne un RSSI plus fréquent, mais seulement pour <b>la box à laquelle on est connecté</b>.",en:"<b>1 · Scan throttling.</b> Since Android 9, <code>getScanResults()</code> is limited to 4 scans per 2 min in the foreground. Smooth real time is impossible unless the user disables throttling in developer options. Passive mode (<code>onCapabilitiesChanged</code> on the associated network) gives a more frequent RSSI, but only for <b>the router you are connected to</b>."},
+ 'ap.b2':{fr:"<b>2 · L'absence de puissance d'émission.</b> Android n'expose pas la puissance TX du téléphone. Or c'est le terme dominant de l'exposition réelle (onglet 4). Une appli ne peut donc mesurer que la source négligeable, et doit modéliser la source dominante. Retourner ça en argument pédagogique plutôt que le subir.",en:"<b>2 · No transmit power.</b> Android does not expose the phone's TX power. Yet that is the dominant term of real exposure (tab 4). An app can therefore only measure the negligible source, and must model the dominant one. Turn this into a teaching argument rather than suffer it."},
+ 'ap.b3':{fr:"<b>3 · L'absence d'étalonnage.</b> Le RSSI n'est normalisé par aucune exigence de justesse absolue dans 802.11 ; chaque chipset a son offset, son pas de quantification et sa saturation. Sans étalonnage un point contre une sonde de référence, la borne du chipset reste à ±6 dB (onglet 2).",en:"<b>3 · No calibration.</b> RSSI carries no absolute trueness requirement in 802.11; each chipset has its own offset, quantisation step and saturation. Without a one-point calibration against a reference probe, the chipset bound stays at ±6 dB (tab 2)."},
+ 'ap.next':{fr:"La suite, si la brique est jugée utile",en:"Next, if this brick proves useful"},
+ 'ap.next2':{fr:"Le portage Android natif (Kotlin, <code>WifiManager</code> + <code>TelephonyCallback</code>), l'étalonnage un point contre une sonde large bande, et surtout le raccordement à la chaîne certifiée : l'intervalle de champ incident produit ici devient la condition aux limites d'un solveur à bornes garanties, qui le propage en <b>intervalle certifié sur le DAS local</b>. C'est ce dernier maillon qui distingue l'outil des applis de mesure existantes, qui s'arrêtent toutes au niveau de référence.",en:"The native Android port (Kotlin, <code>WifiManager</code> + <code>TelephonyCallback</code>), one-point calibration against a broadband probe, and above all the link to the certified chain: the incident-field interval produced here becomes the boundary condition of a guaranteed-bound solver, which propagates it into a <b>certified interval on local SAR</b>. That last link is what sets the tool apart from existing measurement apps, which all stop at the reference level."}
+};
+let LANG='fr';
+function T(k){return I18N[k]?I18N[k][LANG]:'';}
+function setLang(l){LANG=l;document.getElementById('lf').classList.toggle('on',l==='fr');document.getElementById('le').classList.toggle('on',l==='en');
+  document.querySelectorAll('[data-i18n]').forEach(e=>{const k=e.getAttribute('data-i18n');if(I18N[k])e.innerHTML=I18N[k][l];});
+  document.documentElement.lang=l;bandSel();presets();dutyPresets();
+  const cur=['mes','inc','duty','cmp','api'].find(p=>document.getElementById('pane-'+p).style.display!=='none');showTab(cur||'mes');}
+
+applyMits(); bandSel(); presets(); dutyPresets(); showTab('mes');
+</script>
+</body>
+</html>

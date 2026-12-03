@@ -225,6 +225,16 @@ footer a{color:var(--text2)}
       </div>
     </a>
 
+    <a class="card live" href="champ-smartphone.html">
+      <div class="ico">📶</div>
+      <h3 data-i18n="cs.title">Champ RF mesuré au smartphone</h3>
+      <p data-i18n="cs.desc">Peut-on mesurer le champ d'une box Wi-Fi avec les capteurs d'un téléphone ? La chaîne RSSI → A_eff → S → E, le budget d'incertitude qui impose de répondre par un intervalle et non par un chiffre (encadrement garanti vs GUM k=2), le rapport cyclique des balises (la crête majore la moyenne réglementaire), le comparatif box / téléphone, et l'inventaire des API Android et iOS.</p>
+      <div class="tags">
+        <span class="badge ok" data-i18n="cs.badge">RSSI · encadrement · ICNIRP</span>
+        <span class="badge free" data-i18n="badge.free">accès libre</span>
+      </div>
+    </a>
+
     <a class="card live" href="gps.html">
       <div class="ico">🛰️</div>
       <h3 data-i18n="gps.title">GPS — comment ça marche</h3>
@@ -261,6 +271,16 @@ footer a{color:var(--text2)}
       <p data-i18n="opt.desc">Du photon à l'image : le photodétecteur (responsivité R(λ), coupure du gap), le spectromètre à réseau (reconstruire un spectre, résolution R=mN), le passage spectre → couleur (CIE x̄ȳz̄, métamérisme), l'imagerie multispectrale (signatures, NDVI, fausses couleurs IR), et la reconstruction d'image par démosaïquage de la matrice de Bayer.</p>
       <div class="tags">
         <span class="badge ok" data-i18n="opt.badge">spectre · multispectral · démosaïquage</span>
+        <span class="badge free" data-i18n="badge.free">accès libre</span>
+      </div>
+    </a>
+
+    <a class="card live" href="me3d.html">
+      <div class="ico"><svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><rect x="4" y="8" width="24" height="4" fill="#d9770633" stroke="#d97706" stroke-width="1.6"/><rect x="4" y="12" width="24" height="4" fill="#0d948833" stroke="#0d9488" stroke-width="1.8"/><rect x="4" y="16" width="24" height="4" fill="#d9770633" stroke="#d97706" stroke-width="1.6"/><path d="M8 26 Q12 21 16 26 T24 26" stroke="#64748b" stroke-width="1.6"/><path d="M16 2 v4 M13.5 4.5 L16 6 l2.5 -1.5" stroke="#0d9488" stroke-width="1.6"/></svg></div>
+      <h3 data-i18n="me3d.title">Magnétoélectrique 3D — FEM voxel</h3>
+      <p data-i18n="me3d.desc">Un composite magnétoélectrique trilame (magnétostrictif/piézo/magnétostrictif) résolu en vrai 3D dans le navigateur : plaque, disque ou anneau, éléments finis T4 sur grille voxel (4 ddl/nœud, solveur LDLᵀ bande, électrode flottante en bordure de Schur), coefficient α statique et pic de résonance α(f) par ajustement lorentzien. Moteur validé au dernier chiffre contre le solveur Python de MEGA, lui-même calé sur le FE 2D axisymétrique et les mesures de la thèse.</p>
+      <div class="tags">
+        <span class="badge ok" data-i18n="me3d.badge">FEM 3D · trilame ME · résonance α(f)</span>
         <span class="badge free" data-i18n="badge.free">accès libre</span>
       </div>
     </a>
@@ -366,6 +386,10 @@ const I18N={
   'sec.desc':{fr:"Générations 1G→6G (pourquoi la vidéo dès la 3G, évolution des antennes), niveaux de référence ICNIRP 1998 & 2020, distances de sécurité (PIRE, E = √(30·P·G)/d, limite champ proche 2D²/λ, multi-bandes), cartographie et périmètres de sécurité autour d'une station de base (diagramme sectoriel/MSI, azimut, multi-antennes).",
               en:"Mobile generations 1G→6G (why video from 3G, antenna evolution), ICNIRP 1998 & 2020 reference levels, safety distances (EIRP, E = √(30·P·G)/d, near-field limit 2D²/λ, multi-band), mapping and safety perimeters around a base station (sectoral/MSI pattern, azimuth, multi-antenna)."},
   'sec.badge':{fr:"ICNIRP · stations de base", en:"ICNIRP · base stations"},
+  'cs.title':{fr:"Champ RF mesuré au smartphone", en:"RF field measured with a smartphone"},
+  'cs.desc':{fr:"Peut-on mesurer le champ d'une box Wi-Fi avec les capteurs d'un téléphone ? La chaîne RSSI → A_eff → S → E, le budget d'incertitude qui impose de répondre par un intervalle et non par un chiffre (encadrement garanti vs GUM k=2), le rapport cyclique des balises (la crête majore la moyenne réglementaire), le comparatif box / téléphone, et l'inventaire des API Android et iOS.",
+             en:"Can a phone's sensors measure the field of a Wi-Fi router? The RSSI → A_eff → S → E chain, the uncertainty budget that forces an interval rather than a number (guaranteed bracket vs GUM k=2), the beacon duty cycle (the peak bounds the regulatory average), the router / phone comparison, and an inventory of the Android and iOS APIs."},
+  'cs.badge':{fr:"RSSI · encadrement · ICNIRP", en:"RSSI · bracket · ICNIRP"},
   'gps.title':{fr:"GPS — comment ça marche", en:"GPS — how it works"},
   'gps.desc':{fr:"Trilatération interactive (pourquoi 4 satellites : x, y, z + biais d'horloge), constellation et GDOP (dilution de précision, skyplot), signal L1 et corrélation du code C/A, temps de vol, et l'effet relativiste (+38 µs/jour → 11 km/jour) avec le budget d'erreur (SBAS, DGPS, RTK).",
               en:"Interactive trilateration (why 4 satellites: x, y, z + clock bias), constellation and GDOP (dilution of precision, skyplot), L1 signal and C/A code correlation, time of flight, and the relativistic effect (+38 µs/day → 11 km/day) with the error budget (SBAS, DGPS, RTK)."},

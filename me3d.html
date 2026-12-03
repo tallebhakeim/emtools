@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magnétoélectrique 3D — FEM voxel — EMtools</title>
+<style>
+:root{--bg:#0f1419;--panel:#1a2129;--panel2:#222b35;--ink:#e6edf3;--mut:#8b97a3;--acc:#4db6a4;--acc2:#e0884b;--line:#2d3742;--bad:#e05a5a;--blu:#6fb6d6;--mag:#b48ad8;--grn:#7fc77f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:19px;margin:0;font-weight:650}header .sub{color:var(--mut);font-size:13px}
+.lang{margin-left:auto;display:flex;gap:6px}
+.lang button{background:var(--panel2);color:var(--mut);border:1px solid var(--line);border-radius:7px;padding:5px 11px;cursor:pointer;font-size:13px}
+.lang button.on{background:var(--acc);color:#06231d;border-color:var(--acc);font-weight:650}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 22px 90px}
+a.back{color:var(--acc);text-decoration:none;font-size:13px}
+.tabs{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
+.tabs button{background:var(--panel2);color:var(--mut);border:1px solid var(--line);border-radius:9px;padding:8px 13px;cursor:pointer;font-size:13px}
+.tabs button.on{background:var(--acc);color:#06231d;border-color:var(--acc);font-weight:650}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:18px}
+.card h2{font-size:16px;margin:0 0 6px}
+.lead{color:var(--mut);font-size:14px;margin:0 0 14px}
+.grid2{display:grid;grid-template-columns:340px 1fr;gap:18px;align-items:start}
+@media(max-width:780px){.grid2{grid-template-columns:1fr}}
+label{display:block;font-size:12.5px;color:var(--mut);margin:10px 0 4px}
+input[type=number],select{width:100%;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}
+input[type=range]{width:100%}.rng{display:flex;align-items:center;gap:10px}.rng input[type=range]{flex:1}.rng b{min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px}.row>*{flex:1}
+canvas{max-width:100%;background:#0b0f14;border-radius:8px;display:block}
+.cap{font-size:12px;color:var(--mut);text-align:center;margin-top:6px}
+.eq{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:8px;padding:10px 13px;margin:12px 0;font-size:13.5px;overflow-x:auto}
+.metrics{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.metric{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px 13px;min-width:110px}
+.metric .k{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.metric .v{font-size:17px;font-weight:680;margin-top:2px}.metric .v small{font-size:11px;color:var(--mut)}
+.metric.good{border-color:var(--acc)}.metric.bad{border-color:var(--bad)}
+.note{font-size:13px;color:var(--mut);margin-top:12px}
+button.go{background:var(--acc);color:#06231d;border:0;border-radius:9px;padding:10px 16px;font-size:14px;font-weight:650;cursor:pointer;margin-top:12px}
+button.go:disabled{opacity:.45;cursor:wait}
+.pbar{height:8px;background:var(--panel2);border-radius:5px;overflow:hidden;margin-top:10px;display:none}
+.pbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .15s}
+table.val{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:10px}
+table.val th,table.val td{border:1px solid var(--line);padding:7px 10px;text-align:right}
+table.val th{background:var(--panel2);color:var(--mut);font-weight:600;text-align:center}
+table.val td:first-child{text-align:left}
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">← EMtools</a>
+  <h1 data-i18n="title">Magnétoélectrique 3D — FEM voxel</h1>
+  <span class="sub" data-i18n="sub">trilame magnéto/piézo/magnéto · plaque · disque · anneau · α(f) & résonance</span>
+  <div class="lang"><button id="lf" class="on" onclick="setLang('fr')">FR</button><button id="le" onclick="setLang('en')">EN</button></div>
+</header>
+<div class="wrap">
+  <div class="tabs">
+    <button id="tab-st" class="on" onclick="showTab('st')" data-i18n="t.st">1 · Structure & statique</button>
+    <button id="tab-hf" onclick="showTab('hf')" data-i18n="t.hf">2 · Résonance α(f)</button>
+    <button id="tab-va" onclick="showTab('va')" data-i18n="t.va">3 · Validation & notes</button>
+  </div>
+
+  <!-- ═══ 1 · STRUCTURE & STATIQUE ═══ -->
+  <div id="pane-st">
+    <div class="card">
+      <h2 data-i18n="st.h">Le dispositif ME complet, en vrai 3D dans le navigateur</h2>
+      <p class="lead" data-i18n="st.lead">Un composite <b>trilame</b> magnétostrictif / piézoélectrique / magnétostrictif en mode <b>T-T</b> (champ H selon l'épaisseur) : le champ magnétique déforme les couches magnéto (déformation libre d<sub>m</sub>·H), la déformation se transmet au piézo qui génère une tension entre ses électrodes. Ici, la structure <b>entière</b> est résolue par éléments finis 3D (tétraèdres sur grille voxel, 4 ddl/nœud u+φ, solveur LDLᵀ bande, électrode flottante en bordure de Schur) — le moteur JS reproduit le solveur Python validé de MEGA.</p>
+      <div class="eq">σ = c(ε − d<sub>m</sub>H) &nbsp;·&nbsp; D = eε + κ<sup>S</sup>E &nbsp;·&nbsp; α = |V<sub>oc</sub>| / (H · t<sub>total</sub>) &nbsp; [V/(cm·Oe)]</div>
+      <div class="grid2">
+        <div>
+          <label data-i18n="st.geo">Géométrie</label>
+          <select id="geo" onchange="uiGeo();invalidate()">
+            <option value="disk" data-i18n="g.disk">Disque</option>
+            <option value="ring" data-i18n="g.ring">Anneau</option>
+            <option value="plate" data-i18n="g.plate">Plaque rectangulaire</option>
+          </select>
+          <div class="row">
+            <div><label data-i18n="st.mag">Magnétostrictif</label><select id="mag" onchange="invalidate()"></select></div>
+            <div><label data-i18n="st.pz">Piézoélectrique</label><select id="pz" onchange="invalidate()"></select></div>
+          </div>
+          <div class="row" id="dimRC">
+            <div><label data-i18n="st.R">Rayon ext. R (mm)</label><input type="number" id="R" value="4" step="0.5" min="1" oninput="invalidate()"></div>
+            <div id="rinBox"><label data-i18n="st.rin">Rayon int. (mm)</label><input type="number" id="Rin" value="3" step="0.5" min="0.5" oninput="invalidate()"></div>
+          </div>
+          <div class="row" id="dimLW" style="display:none">
+            <div><label data-i18n="st.L">Longueur (mm)</label><input type="number" id="Lx" value="8" step="0.5" oninput="invalidate()"></div>
+            <div><label data-i18n="st.W">Largeur (mm)</label><input type="number" id="Lz" value="8" step="0.5" oninput="invalidate()"></div>
+          </div>
+          <div class="row">
+            <div><label data-i18n="st.tm">Épaisseur magnéto t_m (µm)</label><input type="number" id="tm" value="400" step="50" min="50" oninput="invalidate()"></div>
+            <div><label data-i18n="st.tp">Épaisseur piézo t_p (µm)</label><input type="number" id="tp" value="400" step="50" min="50" oninput="invalidate()"></div>
+          </div>
+          <label data-i18n="st.mesh">Maillage en plan (divisions)</label>
+          <div class="rng"><input type="range" id="nxz" min="8" max="18" step="2" value="10" oninput="invalidate()"><b id="nxzv">10</b></div>
+          <button class="go" id="goStat" onclick="runStatic()" data-i18n="st.go">⚡ Résoudre (statique)</button>
+          <div class="metrics" id="st-metrics"></div>
+        </div>
+        <div>
+          <canvas id="cv-geo" width="460" height="300"></canvas>
+          <div class="cap" data-i18n="st.cap">Coupe de l'empilement (couches magnéto en rouge, piézo en bleu, électrodes) et vue de dessus voxelisée. Le maillage anneau est ajusté pour que le rayon interne tombe sur un nombre entier de cellules.</div>
+        </div>
+      </div>
+      <p class="note" data-i18n="st.note">Conventions (identiques au FE 2D axisym validé) : électrode basse à la masse, électrode haute <b>flottante équipotentielle</b> (circuit ouvert), appui u_y = 0 sous la structure, ancrage latéral sur l'axe (disque/plaque) ou le rayon interne (anneau), ε = ε₀ dans les couches magnéto. Coefficients d<sub>m</sub> pris au biais optimal du matériau (tables MEGA).</p>
+    </div>
+  </div>
+
+  <!-- ═══ 2 · RÉSONANCE ═══ -->
+  <div id="pane-hf" style="display:none">
+    <div class="card">
+      <h2 data-i18n="hf.h">Réponse fréquentielle : le pic de résonance électromécanique</h2>
+      <p class="lead" data-i18n="hf.lead">À la résonance du mode (radial pour un disque), la déformation — donc α — est multipliée par ~Q. On balaie quelques fréquences, puis on exploite le fait que 1/α² est un <b>polynôme quadratique en f²</b> (résonateur amorti) : trois points suffisent pour ajuster la lorentzienne en forme fermée et trouver f_r sans optimiseur.</p>
+      <div class="eq">K<sub>dyn</sub> = K − ω²(1+i/2Q)²·M &nbsp;·&nbsp; 1/α² = a·(f²)² + b·f² + c &nbsp;→&nbsp; f_r² = −b/2a</div>
+      <div class="grid2">
+        <div>
+          <div class="row">
+            <div><label data-i18n="hf.flo">f min (kHz)</label><input type="number" id="flo" value="100" step="10"></div>
+            <div><label data-i18n="hf.fhi">f max (kHz)</label><input type="number" id="fhi" value="400" step="10"></div>
+          </div>
+          <label data-i18n="hf.q">Facteur de qualité Q</label>
+          <div class="rng"><input type="range" id="Q" min="20" max="400" step="10" value="100" oninput="document.getElementById('Qv').textContent=this.value"><b id="Qv">100</b></div>
+          <button class="go" id="goRes" onclick="runResonance()" data-i18n="hf.go">🎯 Chercher la résonance</button>
+          <div class="pbar" id="pbar"><i id="pfill"></i></div>
+          <div class="metrics" id="hf-metrics"></div>
+        </div>
+        <div>
+          <canvas id="cv-af" width="460" height="300"></canvas>
+          <div class="cap" data-i18n="hf.cap">|α(f)| : points = résolutions FE 3D, courbe = lorentzienne ajustée (forme fermée). Échelle log.</div>
+        </div>
+      </div>
+      <p class="note" data-i18n="hf.note">Chaque point = une factorisation LDLᵀ bande complexe (quelques secondes selon le maillage). L'amortissement est structural (pulsation complexe ω(1+i/2Q), convention du FE 2D). Les courants de Foucault peuvent s'ajouter par le facteur d'écrantage χ(f) (voir l'onglet Validation).</p>
+    </div>
+  </div>
+
+  <!-- ═══ 3 · VALIDATION ═══ -->
+  <div id="pane-va">
+    <div class="card" id="pane-va-card" style="display:none">
+      <h2 data-i18n="va.h">Rejouer l'ancre de validation</h2>
+      <p class="lead" data-i18n="va.lead">Le moteur JS de cette page doit reproduire le solveur Python de MEGA (lui-même validé contre le FE 2D axisymétrique — disque à 0,03-0,11 % sur f_r — et contre les mesures de la thèse à 0,3 % sur le pic α). L'ancre : disque Terfenol-D / PZT-5A, R = 4 mm, t_p = t_m = 400 µm, Q = 100, maillage 12×12.</p>
+      <button class="go" id="goVal" onclick="runAnchor()" data-i18n="va.go">✅ Rejouer l'ancre (statique + résonance, ~1 min)</button>
+      <div class="pbar" id="pbarV"><i id="pfillV"></i></div>
+      <div id="va-table"></div>
+      <p class="note" data-i18n="va.note">Références Python (me_fem3d, mêmes maillage et conventions) : α_stat = 1,4469 V/(cm·Oe) — reproduit ici au dernier chiffre —, f_r = 192,6 kHz, α_r = 134,6 V/(cm·Oe) (maillage de Kuhn complet, 6 tétraèdres/hexa) (l'ajustement lorentzien 3 points de cette page diffère de ±0,6 % de celui de Python). Références 2D axisym fines : f_r = 192,5 kHz, α_r = 133,2. Un écart > 1,5 % signalerait une régression du portage.</p>
+    </div>
+    <div class="card">
+      <h2 data-i18n="va.h2">Ce que fait (et ne fait pas) cette page</h2>
+      <p class="lead" data-i18n="va.lead2">Fait : statique et petit-signal harmonique du trilame T-T complet en 3D, trois formes, matériaux de la bibliothèque MEGA, résonance certifiée par la validation croisée 2D/3D/mesures. Ne fait pas (encore) : mode L-T à magnétostatique résolue (démagnétisant — validé côté Python : N à 1,5 % de l'exact), courants de Foucault 3D résolus (approximation χ(f) disponible côté Python), cycle hystérétique H_dc (tables mesurées Ni dans MEGA).</p>
+      <p class="note" data-i18n="va.note2">Chaîne de validation : code MATLAB 3D thèse (rejeu, bugs identifiés et corrigés) → portage Python vectorisé → FE 2D axisym (lignée thèse Sheno, publié) → mesures (thèse Manar, α ≈ 0,6 V/(cm·Oe)) → ce moteur JS (solveur bande de l'app MEGA Tauri). Voxelisation : bords courbes en escalier — raffiner le maillage pour converger (anneau : rayon interne commensurable requis).</p>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═════════ solveur LDL^T BANDE (réel + complexe, 1 ddl bordé) — repris de MEGA Tauri ═════════
+var MEGA = (typeof window !== 'undefined') ? (window.MEGA || (window.MEGA = {})) : {};
+MEGA.band = (function () {
+  'use strict';
+  function createReal(n, bw) {
+    var band = new Float64Array(n * (bw + 1)), border = new Float64Array(n);
+    var st = { n: n, bw: bw, band: band, border: border, dmm: 0 };
+    st.add = function (i, j, v) { if (j > i) return; band[i * (bw + 1) + (i - j)] += v; };
+    return st;
+  }
+  function factorReal(st) {
+    var n = st.n, bw = st.bw, A = st.band, W = bw + 1;
+    for (var i = 0; i < n; i++) {
+      var jmin = i - bw > 0 ? i - bw : 0;
+      for (var j = jmin; j < i; j++) {
+        var s = A[i * W + (i - j)];
+        var kmin = j - bw > jmin ? j - bw : jmin;
+        for (var k = kmin; k < j; k++) s -= A[i * W + (i - k)] * A[k * W] * A[j * W + (j - k)];
+        A[i * W + (i - j)] = s / A[j * W];
+      }
+      var d = A[i * W];
+      for (var k2 = jmin; k2 < i; k2++) { var l = A[i * W + (i - k2)]; d -= l * l * A[k2 * W]; }
+      A[i * W] = d;
+    }
+  }
+  function solveReal(st, b) {
+    var n = st.n, bw = st.bw, A = st.band, W = bw + 1, x = Float64Array.from(b);
+    for (var i = 0; i < n; i++) {
+      var jmin = i - bw > 0 ? i - bw : 0, s = x[i];
+      for (var j = jmin; j < i; j++) s -= A[i * W + (i - j)] * x[j];
+      x[i] = s;
+    }
+    for (i = 0; i < n; i++) x[i] /= A[i * W];
+    for (i = n - 1; i >= 0; i--) {
+      var kmax = i + bw < n - 1 ? i + bw : n - 1, s2 = x[i];
+      for (var k = i + 1; k <= kmax; k++) s2 -= A[k * W + (k - i)] * x[k];
+      x[i] = s2;
+    }
+    return x;
+  }
+  function solveBorderedReal(st, F, Fm) {
+    factorReal(st);
+    var y1 = solveReal(st, F), y2 = solveReal(st, st.border), q = 0, den = st.dmm;
+    for (var i = 0; i < st.n; i++) { q += st.border[i] * y1[i]; den -= st.border[i] * y2[i]; }
+    var xm = (Fm - q) / den, x = new Float64Array(st.n);
+    for (i = 0; i < st.n; i++) x[i] = y1[i] - xm * y2[i];
+    return { x: x, xm: xm, den: den, q: q };
+  }
+  function createComplex(n, bw) {
+    return { n: n, bw: bw, re: new Float64Array(n * (bw + 1)), im: new Float64Array(n * (bw + 1)),
+             bre: new Float64Array(n), bim: new Float64Array(n), dmmRe: 0, dmmIm: 0 };
+  }
+  function factorComplex(st) {
+    var n = st.n, bw = st.bw, Ar = st.re, Ai = st.im, W = bw + 1;
+    for (var i = 0; i < n; i++) {
+      var jmin = i - bw > 0 ? i - bw : 0;
+      for (var j = jmin; j < i; j++) {
+        var sr = Ar[i * W + (i - j)], si = Ai[i * W + (i - j)];
+        var kmin = j - bw > jmin ? j - bw : jmin;
+        for (var k = kmin; k < j; k++) {
+          var lr = Ar[i * W + (i - k)], li = Ai[i * W + (i - k)];
+          var dr = Ar[k * W], di = Ai[k * W];
+          var mr = Ar[j * W + (j - k)], mi = Ai[j * W + (j - k)];
+          var pr = lr * dr - li * di, pi = lr * di + li * dr;
+          sr -= pr * mr - pi * mi; si -= pr * mi + pi * mr;
+        }
+        var djr = Ar[j * W], dji = Ai[j * W], dd = djr * djr + dji * dji;
+        Ar[i * W + (i - j)] = (sr * djr + si * dji) / dd;
+        Ai[i * W + (i - j)] = (si * djr - sr * dji) / dd;
+      }
+      var dr2 = Ar[i * W], di2 = Ai[i * W];
+      for (var k2 = jmin; k2 < i; k2++) {
+        var lr2 = Ar[i * W + (i - k2)], li2 = Ai[i * W + (i - k2)];
+        var Dr = Ar[k2 * W], Di = Ai[k2 * W];
+        var l2r = lr2 * lr2 - li2 * li2, l2i = 2 * lr2 * li2;
+        dr2 -= l2r * Dr - l2i * Di; di2 -= l2r * Di + l2i * Dr;
+      }
+      Ar[i * W] = dr2; Ai[i * W] = di2;
+    }
+  }
+  function solveComplex(st, bRe, bIm) {
+    var n = st.n, bw = st.bw, Ar = st.re, Ai = st.im, W = bw + 1;
+    var xr = Float64Array.from(bRe), xi = Float64Array.from(bIm);
+    for (var i = 0; i < n; i++) {
+      var jmin = i - bw > 0 ? i - bw : 0, sr = xr[i], si = xi[i];
+      for (var j = jmin; j < i; j++) {
+        var lr = Ar[i * W + (i - j)], li = Ai[i * W + (i - j)];
+        sr -= lr * xr[j] - li * xi[j]; si -= lr * xi[j] + li * xr[j];
+      }
+      xr[i] = sr; xi[i] = si;
+    }
+    for (i = 0; i < n; i++) {
+      var dr = Ar[i * W], di = Ai[i * W], dd = dr * dr + di * di;
+      var tr = (xr[i] * dr + xi[i] * di) / dd, ti = (xi[i] * dr - xr[i] * di) / dd;
+      xr[i] = tr; xi[i] = ti;
+    }
+    for (i = n - 1; i >= 0; i--) {
+      var kmax = i + bw < n - 1 ? i + bw : n - 1, sr2 = xr[i], si2 = xi[i];
+      for (var k = i + 1; k <= kmax; k++) {
+        var lr2 = Ar[k * W + (k - i)], li2 = Ai[k * W + (k - i)];
+        sr2 -= lr2 * xr[k] - li2 * xi[k]; si2 -= lr2 * xi[k] + li2 * xr[k];
+      }
+      xr[i] = sr2; xi[i] = si2;
+    }
+    return { re: xr, im: xi };
+  }
+  function solveBorderedComplex(st, FRe, FIm, FmRe, FmIm) {
+    factorComplex(st);
+    var y1 = solveComplex(st, FRe, FIm), y2 = solveComplex(st, st.bre, st.bim);
+    var numR = FmRe, numI = FmIm, denR = st.dmmRe, denI = st.dmmIm;
+    for (var i = 0; i < st.n; i++) {
+      var br = st.bre[i], bi = st.bim[i];
+      numR -= br * y1.re[i] - bi * y1.im[i]; numI -= br * y1.im[i] + bi * y1.re[i];
+      denR -= br * y2.re[i] - bi * y2.im[i]; denI -= br * y2.im[i] + bi * y2.re[i];
+    }
+    var dd = denR * denR + denI * denI;
+    var xmR = (numR * denR + numI * denI) / dd, xmI = (numI * denR - numR * denI) / dd;
+    return { xmRe: xmR, xmIm: xmI };
+  }
+  return { createReal: createReal, solveBorderedReal: solveBorderedReal,
+           createComplex: createComplex, solveBorderedComplex: solveBorderedComplex };
+})();
+
+// ═════════ moteur ME 3D voxel (portage JS de core/me/me_fem3d.py, conventions identiques) ═════════
+var ME3D = (function () {
+  'use strict';
+  var OE = 1e3 / (4 * Math.PI), EPS0 = 8.8541878128e-12;
+  // tables me_materials (SI) — sous-ensemble
+  var PIEZO = {
+    "PZT-4":  {E:81e9,  nu:0.31, e31:-5.2, e33:15.1, e15:12.7, eS11:730,  eS33:635,  rho:7500},
+    "PZT-5A": {E:61e9,  nu:0.31, e31:-5.4, e33:15.8, e15:12.3, eS11:916,  eS33:830,  rho:7750},
+    "PZT-5H": {E:60e9,  nu:0.31, e31:-6.5, e33:23.3, e15:17.0, eS11:1700, eS33:1470, rho:7500},
+    "BaTiO3": {E:110e9, nu:0.30, e31:-4.3, e33:17.5, e15:11.4, eS11:1000, eS33:1260, rho:5700},
+    "PMN-PT": {E:15e9,  nu:0.40, e31:-3.9, e33:20.3, e15:10.1, eS11:800,  eS33:680,  rho:8100}
+  };
+  var MAG = {
+    "Terfenol-D": {E:30e9,  nu:0.30, d31m:-5.9e-9,  d33m:1.17e-8, rho:9250},
+    "Galfenol":   {E:70e9,  nu:0.30, d31m:-2.0e-9,  d33m:4.0e-9,  rho:7800},
+    "Ni":         {E:200e9, nu:0.31, d31m:-0.8e-9,  d33m:-4.0e-9, rho:8900},
+    "Metglas":    {E:110e9, nu:0.31, d31m:-0.5e-9,  d33m:4.0e-9,  rho:7180},
+    "CFO":        {E:150e9, nu:0.30, d31m:-0.68e-9, d33m:1.2e-9,  rho:5290}
+  };
+  function isoC(E, nu) {                            // 6x6 Voigt engineering
+    var f = E / ((1 + nu) * (1 - 2 * nu)), c = [];
+    for (var i = 0; i < 6; i++) { c.push([0,0,0,0,0,0]); }
+    for (i = 0; i < 3; i++) for (var j = 0; j < 3; j++) c[i][j] = f * (i === j ? 1 - nu : nu);
+    c[3][3] = c[4][4] = c[5][5] = f * (1 - 2 * nu) / 2;
+    return c;
+  }
+  // dispositif : construit maillage + matrices bande + bordure, prêt pour statique/harmonique
+  function build(p) {
+    // p : {geo, magN, pzN, R, Rin, Lx, Lz, tp, tm, nxz}
+    var nyM = 3, nyP = 4, Ny = 2 * nyM + nyP;
+    var Lx = p.geo === 'plate' ? p.Lx : 2 * p.R, Lz = p.geo === 'plate' ? p.Lz : 2 * p.R;
+    var nxz = p.nxz;
+    if (p.geo === 'ring') {                        // commensurabilité de Rin
+      for (var t = nxz; t <= nxz + 24; t++) {
+        var m = t * p.Rin / (2 * p.R);
+        if (Math.abs(m - Math.round(m)) < 1e-9) { nxz = t; break; }
+      }
+    }
+    var Nx = nxz, Nz = nxz, dx = Lx / Nx, dz = Lz / Nz;
+    var yg = [], k;
+    for (k = 0; k <= nyM; k++) yg.push(-p.tm - p.tp / 2 + k * p.tm / nyM);
+    for (k = 1; k <= nyP; k++) yg.push(-p.tp / 2 + k * p.tp / nyP);
+    for (k = 1; k <= nyM; k++) yg.push(p.tp / 2 + k * p.tm / nyM);
+    var nyn = Ny + 1, nxn = Nx + 1, nzn = Nz + 1, Nn = nyn * nxn * nzn;
+    var nid = function (i, j, k2) { return j + i * nyn + k2 * nyn * nxn; };  // y le plus rapide
+    var X = new Float64Array(Nn), Y = new Float64Array(Nn), Z = new Float64Array(Nn);
+    for (var kk = 0; kk < nzn; kk++) for (var ii = 0; ii < nxn; ii++) for (var jj = 0; jj < nyn; jj++) {
+      var n = nid(ii, jj, kk);
+      // meme arithmetique flottante que numpy ((i - N/2)*dx) : les centroides frontiere
+      // exactement sur le cercle basculent alors du meme cote que le maillage Python
+      X[n] = (ii - Nx / 2) * dx; Y[n] = yg[jj]; Z[n] = (kk - Nz / 2) * dz;
+    }
+    // hex -> 5 T4 (Freudenthal corrigé, identique au Python)
+    var T4 = [[0,1,3,7],[0,3,2,7],[0,2,6,7],[0,6,4,7],[0,4,5,7],[0,5,1,7]];  // Kuhn COMPLET (le motif 5-tets historique oubliait (0,2,6,7) : 1/6 du volume !)
+    var els = [], dom = [];                        // dom : 1 mag bas, 2 piézo, 3 mag haut
+    var used = new Uint8Array(Nn);
+    for (kk = 0; kk < Nz; kk++) for (ii = 0; ii < Nx; ii++) {
+      for (jj = 0; jj < Ny; jj++) {
+        var d = jj < nyM ? 1 : (jj < nyM + nyP ? 2 : 3);
+        var nn = [nid(ii,jj,kk), nid(ii+1,jj,kk), nid(ii,jj+1,kk), nid(ii+1,jj+1,kk),
+                  nid(ii,jj,kk+1), nid(ii+1,jj,kk+1), nid(ii,jj+1,kk+1), nid(ii+1,jj+1,kk+1)];
+        for (var tt = 0; tt < 6; tt++) {
+          var e = [nn[T4[tt][0]], nn[T4[tt][1]], nn[T4[tt][2]], nn[T4[tt][3]]];
+          // masque par CENTROÏDE du T4 (comme mesh_structure Python) : au bord courbe,
+          // les 5 T4 d'un même hexaèdre peuvent être dedans/dehors individuellement
+          var xc = (X[e[0]] + X[e[1]] + X[e[2]] + X[e[3]]) / 4;
+          var zc = (Z[e[0]] + Z[e[1]] + Z[e[2]] + Z[e[3]]) / 4;
+          var r2 = xc * xc + zc * zc;
+          var inside = p.geo === 'plate' ? true
+                     : p.geo === 'disk' ? r2 <= p.R * p.R
+                     : (r2 <= p.R * p.R && r2 >= p.Rin * p.Rin);
+          if (!inside) continue;
+          els.push(e); dom.push(d);
+          for (var q = 0; q < 4; q++) used[e[q]] = 1;
+        }
+      }
+    }
+    // matériaux
+    var pz = PIEZO[p.pzN], mg = MAG[p.magN];
+    var cP = isoC(pz.E, pz.nu), cM = isoC(mg.E, mg.nu);
+    var eT = [];                                   // e^T 6x3, polarisation y
+    for (k = 0; k < 6; k++) eT.push([0, 0, 0]);
+    eT[0][1] = pz.e31; eT[1][1] = pz.e33; eT[2][1] = pz.e31;
+    eT[5][0] = pz.e15; eT[3][2] = pz.e15;
+    var epsP = [pz.eS11 * EPS0, pz.eS33 * EPS0, pz.eS11 * EPS0];   // diag (x,y,z)
+    var epsM = [EPS0, EPS0, EPS0];
+    var S0 = [mg.d31m, mg.d33m, mg.d31m, 0, 0, 0]; // par unité de H (A/m)
+    // CL et bordure
+    var fixed = new Uint8Array(4 * Nn), master = new Uint8Array(4 * Nn);
+    var yMin = -p.tm - p.tp / 2, jTop = nyM + nyP, jBot = nyM;    // indices y des électrodes
+    var eTop = [], eBot = [];
+    for (kk = 0; kk < nzn; kk++) for (ii = 0; ii < nxn; ii++) {
+      eTop.push(nid(ii, jTop, kk)); eBot.push(nid(ii, jBot, kk));
+    }
+    var i2;
+    for (i2 = 0; i2 < Nn; i2++) if (!used[i2]) { fixed[4*i2]=fixed[4*i2+1]=fixed[4*i2+2]=fixed[4*i2+3]=1; }
+    for (i2 = 0; i2 < eBot.length; i2++) if (used[eBot[i2]]) fixed[4 * eBot[i2] + 3] = 1;
+    for (i2 = 0; i2 < eTop.length; i2++) if (used[eTop[i2]]) master[4 * eTop[i2] + 3] = 1;
+    for (i2 = 0; i2 < Nn; i2++) if (used[i2] && Math.abs(Y[i2] - yMin) < 1e-12) fixed[4 * i2 + 1] = 1;
+    for (i2 = 0; i2 < Nn; i2++) {
+      if (!used[i2]) continue;
+      var r = Math.hypot(X[i2], Z[i2]);
+      var pin = p.geo === 'ring' ? Math.abs(r - p.Rin) < dx * 0.75 : r < dx / 2;
+      if (pin) { fixed[4 * i2] = 1; fixed[4 * i2 + 2] = 1; }
+    }
+    // largeur de bande = plus grand écart de ddl dans un élément
+    var bw = 0, ee, a, b;
+    for (ee = 0; ee < els.length; ee++) {
+      var mn = 1e30, mx = -1;
+      for (a = 0; a < 4; a++) { var nd = els[ee][a]; if (4*nd < mn) mn = 4*nd; if (4*nd+3 > mx) mx = 4*nd+3; }
+      if (mx - mn > bw) bw = mx - mn;
+    }
+    var ndof = 4 * Nn;
+    var st = MEGA.band.createReal(ndof, bw);
+    var Mband = new Float64Array(ndof * (bw + 1)); // masse (u seul), même indexation
+    var F = new Float64Array(ndof), Fm = 0;
+    var dNref = [[-1,1,0,0],[-1,0,1,0],[-1,0,0,1]];
+    var route = function (I, J, v) {               // aiguille une entrée K symétrique
+      if (fixed[I] || fixed[J]) return;
+      var mi = master[I], mj = master[J];
+      if (mi && mj) { st.dmm += (I === J ? v : 2 * v); return; }   // somme du bloc complet
+      if (mi) { st.border[J] += v; return; }
+      if (mj) { st.border[I] += v; return; }
+      if (J <= I) st.add(I, J, v); else st.add(J, I, v);
+    };
+    for (ee = 0; ee < els.length; ee++) {
+      var e4 = els[ee], dd2 = dom[ee];
+      var x0 = X[e4[0]], y0 = Y[e4[0]], z0 = Z[e4[0]];
+      var J3 = [[X[e4[1]]-x0, Y[e4[1]]-y0, Z[e4[1]]-z0],
+                [X[e4[2]]-x0, Y[e4[2]]-y0, Z[e4[2]]-z0],
+                [X[e4[3]]-x0, Y[e4[3]]-y0, Z[e4[3]]-z0]];   // lignes = arêtes
+      var det = J3[0][0]*(J3[1][1]*J3[2][2]-J3[1][2]*J3[2][1])
+              - J3[0][1]*(J3[1][0]*J3[2][2]-J3[1][2]*J3[2][0])
+              + J3[0][2]*(J3[1][0]*J3[2][1]-J3[1][1]*J3[2][0]);
+      var V = Math.abs(det) / 6;
+      var inv = [[(J3[1][1]*J3[2][2]-J3[1][2]*J3[2][1])/det, (J3[0][2]*J3[2][1]-J3[0][1]*J3[2][2])/det, (J3[0][1]*J3[1][2]-J3[0][2]*J3[1][1])/det],
+                 [(J3[1][2]*J3[2][0]-J3[1][0]*J3[2][2])/det, (J3[0][0]*J3[2][2]-J3[0][2]*J3[2][0])/det, (J3[0][2]*J3[1][0]-J3[0][0]*J3[1][2])/det],
+                 [(J3[1][0]*J3[2][1]-J3[1][1]*J3[2][0])/det, (J3[0][1]*J3[2][0]-J3[0][0]*J3[2][1])/det, (J3[0][0]*J3[1][1]-J3[0][1]*J3[1][0])/det]];
+      var dN = [[0,0,0,0],[0,0,0,0],[0,0,0,0]];     // dN[i][a] = dN_a/dx_i = J^{-1} · dNref (J lignes = arêtes)
+      for (a = 0; a < 4; a++) for (var i3 = 0; i3 < 3; i3++)
+        dN[i3][a] = inv[i3][0]*dNref[0][a] + inv[i3][1]*dNref[1][a] + inv[i3][2]*dNref[2][a];
+      var B = [];                                   // 6 x 12 Voigt [xx yy zz yz xz xy]
+      for (k = 0; k < 6; k++) { B.push([0,0,0,0,0,0,0,0,0,0,0,0]); }
+      for (a = 0; a < 4; a++) {
+        var c3 = 3 * a, Nx_ = dN[0][a], Ny_ = dN[1][a], Nz_ = dN[2][a];
+        B[0][c3] = Nx_; B[1][c3+1] = Ny_; B[2][c3+2] = Nz_;
+        B[3][c3+1] = Nz_; B[3][c3+2] = Ny_;
+        B[4][c3] = Nz_;  B[4][c3+2] = Nx_;
+        B[5][c3] = Ny_;  B[5][c3+1] = Nx_;
+      }
+      var cc = dd2 === 2 ? cP : cM;
+      var eps = dd2 === 2 ? epsP : epsM;
+      var isPz = dd2 === 2, isMg = dd2 !== 2;
+      var rho = isPz ? pz.rho : mg.rho;
+      // cB = c·B (6x12)
+      var cB = [];
+      for (k = 0; k < 6; k++) { cB.push(new Float64Array(12));
+        for (var w = 0; w < 12; w++) { var s5 = 0; for (var v5 = 0; v5 < 6; v5++) s5 += cc[k][v5] * B[v5][w]; cB[k][w] = s5; } }
+      var udof = [], pdof = [];
+      for (a = 0; a < 4; a++) { udof.push(4*e4[a], 4*e4[a]+1, 4*e4[a]+2); pdof.push(4*e4[a]+3); }
+      // K_uu = B^T c B V (bas seulement via route)
+      for (a = 0; a < 12; a++) for (b = 0; b <= a; b++) {
+        var s = 0; for (k = 0; k < 6; k++) s += B[k][a] * cB[k][b];
+        route(udof[a], udof[b], s * V);
+        if (a !== b) { /* symétrique : route gère (I,J) une fois — l'autre triangle est le miroir */ }
+      }
+      // K_up = -B^T e^T dN V (12x4), une fois par paire
+      if (isPz) {
+        for (a = 0; a < 12; a++) for (b = 0; b < 4; b++) {
+          var s2 = 0;
+          for (k = 0; k < 6; k++) { var eA = eT[k][0]*dN[0][b] + eT[k][1]*dN[1][b] + eT[k][2]*dN[2][b]; s2 += B[k][a] * eA; }
+          route(udof[a], pdof[b], -s2 * V);
+        }
+      }
+      // K_pp = -dN^T eps dN V (4x4)
+      for (a = 0; a < 4; a++) for (b = 0; b <= a; b++) {
+        var s3 = eps[0]*dN[0][a]*dN[0][b] + eps[1]*dN[1][a]*dN[1][b] + eps[2]*dN[2][a]*dN[2][b];
+        route(pdof[a], pdof[b], -s3 * V);
+      }
+      // masse consistante (u seul) : V/20 (1+δ) — stockée dans Mband, bordure sans masse
+      for (a = 0; a < 4; a++) for (b = 0; b <= a; b++) {
+        var mv = rho * V * (a === b ? 2 : 1) / 20;
+        for (var cdim = 0; cdim < 3; cdim++) {
+          var I4 = udof[3*a+cdim] !== undefined ? udof[3*a+cdim] : 0;
+          var Iu = 4*e4[a]+cdim, Ju = 4*e4[b]+cdim;
+          if (fixed[Iu] || fixed[Ju]) continue;
+          var hi = Iu >= Ju ? Iu : Ju, lo = Iu >= Ju ? Ju : Iu;
+          Mband[hi * (bw + 1) + (hi - lo)] += mv;
+        }
+      }
+      // charge eigenstrain : F = B^T c S0 V (mag seulement), à l'échelle 1 Oe
+      if (isMg) {
+        for (a = 0; a < 12; a++) {
+          var s4 = 0;
+          for (k = 0; k < 6; k++) { var cS = 0; for (var v6 = 0; v6 < 6; v6++) cS += cc[k][v6] * S0[v6]; s4 += B[k][a] * cS; }
+          var I5 = udof[a];
+          if (!fixed[I5] && !master[I5]) F[I5] += s4 * V * OE;
+          else if (master[I5]) Fm += s4 * V * OE;
+        }
+      }
+    }
+    // diag unité pour les ddl fixés ET les ddl maîtres (leurs lignes bande sont vides :
+    // l'inconnue de l'électrode vit dans la bordure de Schur)
+    for (i2 = 0; i2 < ndof; i2++) if (fixed[i2] || master[i2]) st.add(i2, i2, 1.0);
+    var tsum = p.tp + 2 * p.tm;
+    return { st: st, Mband: Mband, F: F, Fm: Fm, ndof: ndof, bw: bw, Nn: Nn, nxz: nxz,
+             nT4: els.length, tsum: tsum, Kband: null };
+  }
+  function staticSolve(dev) {                       // α = |V| / (1 Oe · t_cm)
+    if (!dev.Kband) dev.Kband = Float64Array.from(dev.st.band);   // sauvegarde avant factorisation
+    else dev.st.band.set(dev.Kband);
+    var r = MEGA.band.solveBorderedReal(dev.st, dev.F, dev.Fm);
+    return { V: r.xm, alpha: Math.abs(r.xm) / (dev.tsum * 100) };
+  }
+  function alphaAt(dev, f, Q) {
+    if (!dev.Kband) dev.Kband = Float64Array.from(dev.st.band);
+    var w2 = Math.pow(2 * Math.PI * f, 2);
+    var wr = w2 * (1 - 1 / (4 * Q * Q)), wi = w2 / Q;
+    var cs = MEGA.band.createComplex(dev.ndof, dev.bw);
+    var W = dev.bw + 1, n = dev.ndof;
+    for (var o = 0; o < n * W; o++) { cs.re[o] = dev.Kband[o] - wr * dev.Mband[o]; cs.im[o] = -wi * dev.Mband[o]; }
+    cs.bre.set(dev.st.border); cs.dmmRe = dev.st.dmm;
+    var Fi = new Float64Array(n);
+    var r = MEGA.band.solveBorderedComplex(cs, dev.F, Fi, dev.Fm, 0);
+    return Math.hypot(r.xmRe, r.xmIm) / (dev.tsum * 100);
+  }
+  // lorentzienne fermée : 1/α² = a u² + b u + c, u = f² -> f_r = sqrt(-b/2a)
+  function lorentzFit(fs, as) {
+    var u = fs.map(function (f) { return f * f; }), y = as.map(function (a) { return 1 / (a * a); });
+    var d0 = (u[0]-u[1])*(u[0]-u[2])*(u[1]-u[2]);
+    var a = (u[2]*(y[1]-y[0]) + u[1]*(y[0]-y[2]) + u[0]*(y[2]-y[1])) / d0;
+    var b = (u[2]*u[2]*(y[0]-y[1]) + u[1]*u[1]*(y[2]-y[0]) + u[0]*u[0]*(y[1]-y[2])) / d0;
+    var c = (u[1]*u[2]*(u[1]-u[2])*y[0] + u[2]*u[0]*(u[2]-u[0])*y[1] + u[0]*u[1]*(u[0]-u[1])*y[2]) / d0;
+    var ustar = -b / (2 * a);
+    return { a: a, b: b, c: c, fr: ustar > 0 ? Math.sqrt(ustar) : NaN,
+             val: function (f) { var uu = f * f; var yy = a*uu*uu + b*uu + c; return yy > 0 ? 1/Math.sqrt(yy) : NaN; } };
+  }
+  return { PIEZO: PIEZO, MAG: MAG, build: build, staticSolve: staticSolve, alphaAt: alphaAt, lorentzFit: lorentzFit };
+})();
+
+// ═════════ interface ═════════
+var LANG = 'fr';
+var I18N = {
+  fr: {},
+  en: {
+    'title': 'Magnetoelectric 3D — voxel FEM', 'sub': 'mag/piezo/mag trilayer · plate · disk · ring · α(f) & resonance',
+    't.st': '1 · Structure & static', 't.hf': '2 · Resonance α(f)', 't.va': '3 · Validation & notes',
+    'g.disk': 'Disk', 'g.ring': 'Ring', 'g.plate': 'Rectangular plate',
+    'st.h': 'The complete ME device, in true 3D in your browser',
+    'st.geo': 'Geometry', 'st.mag': 'Magnetostrictive', 'st.pz': 'Piezoelectric',
+    'st.R': 'Outer radius R (mm)', 'st.rin': 'Inner radius (mm)', 'st.L': 'Length (mm)', 'st.W': 'Width (mm)',
+    'st.tm': 'Magnet thickness t_m (µm)', 'st.tp': 'Piezo thickness t_p (µm)', 'st.mesh': 'In-plane mesh (divisions)',
+    'st.go': '⚡ Solve (static)', 'hf.flo': 'f min (kHz)', 'hf.fhi': 'f max (kHz)', 'hf.q': 'Quality factor Q',
+    'hf.go': '🎯 Find the resonance', 'va.go': '✅ Replay the anchor (static + resonance, ~1 min)'
+  }
+};
+function setLang(l) {
+  LANG = l;
+  document.getElementById('lf').classList.toggle('on', l === 'fr');
+  document.getElementById('le').classList.toggle('on', l === 'en');
+  document.querySelectorAll('[data-i18n]').forEach(function (el) {
+    var k = el.getAttribute('data-i18n');
+    if (l === 'en' && I18N.en[k]) el.innerHTML = I18N.en[k];
+    else if (l === 'fr' && el._fr) el.innerHTML = el._fr;
+  });
+}
+document.querySelectorAll('[data-i18n]').forEach(function (el) { el._fr = el.innerHTML; });
+
+function showTab(t) {
+  ['st', 'hf', 'va'].forEach(function (x) {
+    document.getElementById('pane-' + x).style.display = x === t ? '' : 'none';
+    document.getElementById('tab-' + x).classList.toggle('on', x === t);
+  });
+  document.getElementById('pane-va-card').style.display = t === 'va' ? '' : 'none';
+}
+document.getElementById('pane-va-card').style.display = 'none';
+document.getElementById('pane-va').style.display = 'none';
+
+// remplissage des sélecteurs matériaux
+(function () {
+  var sm = document.getElementById('mag'), sp = document.getElementById('pz');
+  Object.keys(ME3D.MAG).forEach(function (k) { var o = document.createElement('option'); o.value = o.textContent = k; sm.appendChild(o); });
+  Object.keys(ME3D.PIEZO).forEach(function (k) { var o = document.createElement('option'); o.value = o.textContent = k; if (k === 'PZT-5A') o.selected = true; sp.appendChild(o); });
+})();
+
+var DEV = null;   // dispositif assemblé courant (invalidé quand un paramètre change)
+function params() {
+  return {
+    geo: document.getElementById('geo').value,
+    magN: document.getElementById('mag').value, pzN: document.getElementById('pz').value,
+    R: +document.getElementById('R').value * 1e-3, Rin: +document.getElementById('Rin').value * 1e-3,
+    Lx: +document.getElementById('Lx').value * 1e-3, Lz: +document.getElementById('Lz').value * 1e-3,
+    tp: +document.getElementById('tp').value * 1e-6, tm: +document.getElementById('tm').value * 1e-6,
+    nxz: +document.getElementById('nxz').value
+  };
+}
+function invalidate() {
+  DEV = null;
+  document.getElementById('nxzv').textContent = document.getElementById('nxz').value;
+  drawGeo();
+}
+function uiGeo() {
+  var g = document.getElementById('geo').value;
+  document.getElementById('dimRC').style.display = g === 'plate' ? 'none' : 'flex';
+  document.getElementById('dimLW').style.display = g === 'plate' ? 'flex' : 'none';
+  document.getElementById('rinBox').style.display = g === 'ring' ? '' : 'none';
+}
+function ensureDev() { if (!DEV) DEV = ME3D.build(params()); return DEV; }
+
+function metricHTML(k, v, cls) { return '<div class="metric ' + (cls || '') + '"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>'; }
+
+function runStatic() {
+  var bt = document.getElementById('goStat'); bt.disabled = true;
+  setTimeout(function () {
+    var t0 = performance.now();
+    var dev = ensureDev(), r = ME3D.staticSolve(dev);
+    var dt = ((performance.now() - t0) / 1000).toFixed(1);
+    document.getElementById('st-metrics').innerHTML =
+      metricHTML('α statique', r.alpha.toFixed(3) + ' <small>V/(cm·Oe)</small>', 'good') +
+      metricHTML('V_oc @ 1 Oe', (Math.abs(r.V) * 1e3).toFixed(2) + ' <small>mV</small>') +
+      metricHTML('maillage', dev.Nn.toLocaleString('fr') + ' <small>nœuds · ' + dev.nT4.toLocaleString('fr') + ' T4 · bw ' + dev.bw + '</small>') +
+      metricHTML('temps', dt + ' <small>s</small>');
+    bt.disabled = false;
+  }, 30);
+}
+
+async function scanResonance(dev, flo, fhi, Q, progress) {
+  var NS = 7, fs = [], as = [], i;
+  for (i = 0; i < NS; i++) fs.push(flo * Math.pow(fhi / flo, i / (NS - 1)));
+  for (i = 0; i < NS; i++) {
+    as.push(ME3D.alphaAt(dev, fs[i], Q));
+    progress((i + 1) / (NS + 5));
+    await new Promise(function (r) { setTimeout(r, 15); });
+  }
+  var im = as.indexOf(Math.max.apply(null, as)), fg = fs[im];
+  var f3 = [0.96 * fg, fg, 1.04 * fg], a3 = [];
+  for (i = 0; i < 3; i++) {
+    a3.push(i === 1 ? as[im] : ME3D.alphaAt(dev, f3[i], Q));
+    progress((NS + 1 + i) / (NS + 5));
+    await new Promise(function (r) { setTimeout(r, 15); });
+  }
+  var fit = ME3D.lorentzFit(f3, a3);
+  var fr = fit.fr && fit.fr > flo && fit.fr < fhi ? fit.fr : fg;
+  var ar = ME3D.alphaAt(dev, fr, Q);
+  progress(1);
+  // re-fit avec le point au sommet (3 points les plus proches du pic)
+  var fit2 = ME3D.lorentzFit([f3[0], fr, f3[2]], [a3[0], ar, a3[2]]);
+  if (fit2.fr && Math.abs(fit2.fr - fr) / fr < 0.05) { fr = fit2.fr; ar = ME3D.alphaAt(dev, fr, Q); fit = fit2; }
+  return { fs: fs.concat(f3, [fr]), as: as.concat(a3, [ar]), fr: fr, ar: ar, fit: fit };
+}
+
+var RES = null;
+async function runResonance() {
+  var bt = document.getElementById('goRes'), pb = document.getElementById('pbar'), pf = document.getElementById('pfill');
+  bt.disabled = true; pb.style.display = 'block'; pf.style.width = '0%';
+  await new Promise(function (r) { setTimeout(r, 30); });
+  var dev = ensureDev();
+  var flo = +document.getElementById('flo').value * 1e3, fhi = +document.getElementById('fhi').value * 1e3;
+  var Q = +document.getElementById('Q').value;
+  var t0 = performance.now();
+  RES = await scanResonance(dev, flo, fhi, Q, function (p) { pf.style.width = (100 * p).toFixed(0) + '%'; });
+  var dt = ((performance.now() - t0) / 1000).toFixed(0);
+  document.getElementById('hf-metrics').innerHTML =
+    metricHTML('f_r', (RES.fr / 1e3).toFixed(1) + ' <small>kHz</small>', 'good') +
+    metricHTML('α au pic', RES.ar.toFixed(1) + ' <small>V/(cm·Oe)</small>', 'good') +
+    metricHTML('temps', dt + ' <small>s (' + RES.fs.length + ' solves)</small>');
+  drawAF(flo, fhi);
+  pb.style.display = 'none'; bt.disabled = false;
+}
+
+// ─── ancre de validation (références Python me_fem3d, mêmes maillage/conventions) ───
+var ANCHOR = { alpha: 1.4469, fr: 192.6e3, ar: 134.6 };
+async function runAnchor() {
+  var bt = document.getElementById('goVal'), pb = document.getElementById('pbarV'), pf = document.getElementById('pfillV');
+  bt.disabled = true; pb.style.display = 'block'; pf.style.width = '0%';
+  await new Promise(function (r) { setTimeout(r, 30); });
+  var dev = ME3D.build({ geo: 'disk', magN: 'Terfenol-D', pzN: 'PZT-5A', R: 4e-3, Rin: 3e-3,
+                         Lx: 8e-3, Lz: 8e-3, tp: 400e-6, tm: 400e-6, nxz: 12 });
+  var s = ME3D.staticSolve(dev);
+  var r = await scanResonance(dev, 120e3, 320e3, 100, function (p) { pf.style.width = (100 * p).toFixed(0) + '%'; });
+  var rows = [
+    ['α statique (V/cm/Oe)', ANCHOR.alpha, s.alpha],
+    ['f_r (kHz)', ANCHOR.fr / 1e3, r.fr / 1e3],
+    ['α au pic (V/cm/Oe)', ANCHOR.ar, r.ar]
+  ];
+  var h = '<table class="val"><tr><th></th><th>Python (réf.)</th><th>JS (cette page)</th><th>écart</th></tr>';
+  rows.forEach(function (rw) {
+    var ecart = Math.abs(rw[2] - rw[1]) / Math.abs(rw[1]) * 100;
+    h += '<tr><td>' + rw[0] + '</td><td>' + rw[1].toFixed(2) + '</td><td>' + rw[2].toFixed(2) +
+         '</td><td style="color:' + (ecart < 1.5 ? 'var(--grn)' : 'var(--bad)') + '">' + ecart.toFixed(2) + ' %</td></tr>';
+  });
+  h += '</table>';
+  document.getElementById('va-table').innerHTML = h;
+  pb.style.display = 'none'; bt.disabled = false;
+}
+
+// ─── dessins ───
+function drawGeo() {
+  var cv = document.getElementById('cv-geo'), g = cv.getContext('2d'), Wc = cv.width, Hc = cv.height;
+  g.clearRect(0, 0, Wc, Hc);
+  var p = params(), geo = p.geo;
+  // coupe (gauche)
+  var x0 = 24, w = Wc * 0.42, ycs = 60, hM = 34, hP = 52;
+  g.font = '11px sans-serif'; g.fillStyle = '#8b97a3';
+  g.fillText(LANG === 'fr' ? 'coupe (épaisseur ×zoom)' : 'cross-section (zoomed)', x0, ycs - 22);
+  g.fillStyle = '#a8434f'; g.fillRect(x0, ycs, w, hM);
+  g.fillStyle = '#3d6ea5'; g.fillRect(x0, ycs + hM, w, hP);
+  g.fillStyle = '#a8434f'; g.fillRect(x0, ycs + hM + hP, w, hM);
+  g.strokeStyle = '#e0c34b'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(x0, ycs + hM); g.lineTo(x0 + w, ycs + hM); g.stroke();
+  g.beginPath(); g.moveTo(x0, ycs + hM + hP); g.lineTo(x0 + w, ycs + hM + hP); g.stroke();
+  g.fillStyle = '#e6edf3'; g.font = '12px sans-serif';
+  g.fillText(p.magN + ' (t_m)', x0 + 6, ycs + 22);
+  g.fillText(p.pzN + ' (t_p)  ⟂ P', x0 + 6, ycs + hM + 30);
+  g.fillText(p.magN + ' (t_m)', x0 + 6, ycs + hM + hP + 22);
+  g.fillStyle = '#8b97a3';
+  g.fillText('V_oc', x0 + w + 8, ycs + hM + 8);
+  g.fillText('⏚', x0 + w + 8, ycs + hM + hP + 6);
+  g.fillText('H →  (⊥ plan des couches : mode T-T)', x0, ycs + 2 * hM + hP + 26);
+  // vue de dessus voxelisée (droite)
+  var cx = Wc * 0.74, cy = Hc * 0.47, S = Math.min(Wc * 0.22, Hc * 0.38);
+  var n = Math.min(p.nxz, 20);
+  g.fillStyle = '#8b97a3'; g.fillText(LANG === 'fr' ? 'vue de dessus (voxels)' : 'top view (voxels)', cx - S, cy - S - 12);
+  for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) {
+    var xc = (i + .5) / n * 2 - 1, zc = (j + .5) / n * 2 - 1, r = Math.hypot(xc, zc);
+    var inside = geo === 'plate' ? true : geo === 'disk' ? r <= 1 : (r <= 1 && r >= p.Rin / p.R);
+    g.fillStyle = inside ? '#a8434f' : '#161d26';
+    g.fillRect(cx - S + i / n * 2 * S + .6, cy - S + j / n * 2 * S + .6, 2 * S / n - 1.2, 2 * S / n - 1.2);
+  }
+}
+function drawAF(flo, fhi) {
+  var cv = document.getElementById('cv-af'), g = cv.getContext('2d'), Wc = cv.width, Hc = cv.height;
+  g.clearRect(0, 0, Wc, Hc);
+  if (!RES) return;
+  var L = 52, Rm = 12, T = 14, Bm = 34, pw = Wc - L - Rm, ph = Hc - T - Bm;
+  var amax = Math.max.apply(null, RES.as) * 1.6, amin = Math.min.apply(null, RES.as) / 1.6;
+  var lgA = function (a) { return Math.log10(a); };
+  var xF = function (f) { return L + (f - flo) / (fhi - flo) * pw; };
+  var yA = function (a) { return T + (lgA(amax) - lgA(a)) / (lgA(amax) - lgA(amin)) * ph; };
+  g.strokeStyle = '#2d3742'; g.fillStyle = '#8b97a3'; g.font = '10.5px sans-serif'; g.lineWidth = 1;
+  for (var d = Math.ceil(lgA(amin)); d <= Math.floor(lgA(amax)); d++) {
+    var yy = yA(Math.pow(10, d));
+    g.beginPath(); g.moveTo(L, yy); g.lineTo(Wc - Rm, yy); g.stroke();
+    g.fillText('1e' + d, 8, yy + 3);
+  }
+  for (var t5 = 0; t5 <= 5; t5++) {
+    var ff = flo + (fhi - flo) * t5 / 5, xx = xF(ff);
+    g.beginPath(); g.moveTo(xx, T); g.lineTo(xx, Hc - Bm); g.stroke();
+    g.fillText((ff / 1e3).toFixed(0), xx - 10, Hc - Bm + 14);
+  }
+  g.fillText('f (kHz)', Wc / 2 - 16, Hc - 6);
+  // courbe lorentzienne
+  g.strokeStyle = '#6fb6d6'; g.lineWidth = 1.8; g.beginPath();
+  for (var i2 = 0; i2 <= 300; i2++) {
+    var f6 = flo + (fhi - flo) * i2 / 300, a6 = RES.fit.val(f6);
+    if (!a6 || !isFinite(a6)) continue;
+    a6 = Math.min(Math.max(a6, amin), amax);
+    var px = xF(f6), py = yA(a6);
+    if (i2 === 0) g.moveTo(px, py); else g.lineTo(px, py);
+  }
+  g.stroke();
+  // points calculés
+  g.fillStyle = '#e0884b';
+  for (i2 = 0; i2 < RES.fs.length; i2++) {
+    if (RES.fs[i2] < flo || RES.fs[i2] > fhi) continue;
+    g.beginPath(); g.arc(xF(RES.fs[i2]), yA(Math.min(Math.max(RES.as[i2], amin), amax)), 4, 0, 7); g.fill();
+  }
+  // f_r
+  g.strokeStyle = '#4db6a4'; g.setLineDash([4, 4]);
+  g.beginPath(); g.moveTo(xF(RES.fr), T); g.lineTo(xF(RES.fr), Hc - Bm); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#4db6a4'; g.fillText('f_r = ' + (RES.fr / 1e3).toFixed(1) + ' kHz', xF(RES.fr) + 6, T + 12);
+}
+
+uiGeo(); invalidate(); showTab('st');
+</script>
+</body>
+</html>
